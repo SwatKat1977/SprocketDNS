@@ -1,0 +1,14 @@
+$ORIGIN test.
+$TTL 1h
+@       IN SOA ns1.test. admin.test. (
+                2024010101 ; serial
+                1h         ; refresh
+                15m        ; retry
+                1w         ; expire
+                5m )       ; negative-cache TTL
+        IN NS  ns1.test.
+ns1     IN A   192.168.1.1
+server  IN A   192.168.1.2
+printer IN A   192.168.1.10
+files   IN CNAME nas
+info    IN TXT "home network" "v1"
