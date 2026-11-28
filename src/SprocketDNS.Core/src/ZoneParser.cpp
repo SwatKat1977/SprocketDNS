@@ -31,6 +31,7 @@
 #endif
 
 #include <fstream>
+#include <sstream>
 #include <spdlog/fmt/fmt.h>
 #include "DNSName.h"
 #include "NumericUtils.h"
