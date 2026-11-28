@@ -31,6 +31,7 @@
 #endif
 
 #include <fstream>
+#include <sstream>
 #include <spdlog/fmt/fmt.h>
 #include "DNSName.h"
 #include "NumericUtils.h"
@@ -505,7 +506,7 @@ std::optional<Zone> ParseZoneText(
         }
 
         try {
-            int32_t tokenIndex = 0;
+            std::size_t tokenIndex = 0;
             std::string owner;
 
             if (entry.inheritsOwner) {

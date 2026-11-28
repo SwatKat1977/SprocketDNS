@@ -23,7 +23,7 @@ Security problems should not be reported in public issues; see
 |---|---|
 | `src/SprocketDNS.Core` | The library (`include/sprocketdns/` and `src/`) |
 | `src/SprocketDNS.Tests` | Unit tests (Catch2) |
-| `src/learning` | Scratch project for experiments |
+| `src/learning` | Temporary scratch project, until the real service exists. Not built by default; enable with `-DSPROCKETDNS_BUILD_LEARNING=ON` |
 | `src/3rdParty` | Bundled dependencies (Catch2, spdlog) |
 
 ## Building and testing
@@ -39,10 +39,19 @@ which platform(s) you tested on.
 2. Build `SprocketDNS.Core`, then `SprocketDNS.Tests`.
 3. Run `SprocketDNS.Tests` and make sure every test passes.
 
-**Linux and macOS:** support is planned, and the build instructions will be
-added here once the cross-platform build is in place. Until then, help
-getting the project building on these platforms is very welcome; please open
-an issue to discuss the approach first.
+**CMake (Windows, Linux and macOS):** you need CMake 3.20 or newer and a
+C++20 compiler (MSVC, GCC or Clang). From the repository root:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+On Windows with a Visual Studio generator, add `--config Debug` to the build
+and `ctest` commands. Use `-DSPROCKETDNS_BUILD_TESTS=OFF` to build only the
+library. The CMake build is checked on macOS so far; Linux and Windows
+reports and fixes are welcome.
 
 ## Making a change
 

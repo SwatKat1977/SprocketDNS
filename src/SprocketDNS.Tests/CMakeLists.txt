@@ -1,0 +1,30 @@
+# Catch2 is bundled as the amalgamated source (it supplies main()).
+add_library(catch2_amalgamated STATIC
+    ../3rdParty/catch2/catch_amalgamated.cpp)
+
+target_include_directories(catch2_amalgamated SYSTEM
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../3rdParty)
+
+target_compile_features(catch2_amalgamated PUBLIC cxx_std_20)
+
+add_executable(SprocketDNS.Tests
+    ZoneFileParserTests.cpp
+    ZoneTests.cpp)
+
+target_link_libraries(SprocketDNS.Tests
+    PRIVATE
+        SprocketDNS::Core
+        catch2_amalgamated)
+
+if(MSVC)
+    target_compile_options(SprocketDNS.Tests PRIVATE /W3 /permissive-)
+else()
+    target_compile_options(SprocketDNS.Tests PRIVATE -Wall -Wextra)
+endif()
+
+# Register the whole Catch2 binary as one ctest test.  (The amalgamated
+# build has no catch_discover_tests helper; Catch's own output is shown on
+# failure.)
+add_test(NAME SprocketDNS.Tests COMMAND SprocketDNS.Tests)
+set_tests_properties(SprocketDNS.Tests PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
