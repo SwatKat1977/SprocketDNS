@@ -3,8 +3,8 @@
 x64/
 *.user
 
-# Apple Mac Specific
+# Apple Mac/Linux Specific
 .ds_store
 
-# Linus Specific
+build/
 
