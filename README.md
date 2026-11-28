@@ -8,9 +8,13 @@ zone-file parser and its tests.
 | Folder | What it is |
 |---|---|
 | `src/SprocketDNS.Core` | Static library. Public headers in `include/sprocketdns`, sources in `src`. Everything except `main`. |
-| `src/learning` | The small exe that runs the parser against `data.txt` (just `main.cpp`). |
-| `src/SprocketDNS.Tests` | Catch2 tests (`ZoneFileParserTests.cpp`). |
+| `src/learning` | Temporary scratch exe that parses `data.txt` (read from the current directory) and prints the zone. Kept until the real service exists. Not built by CMake unless you pass `-DSPROCKETDNS_BUILD_LEARNING=ON`. |
+| `src/SprocketDNS.Tests` | Catch2 tests (`ZoneFileParserTests.cpp`, `ZoneTests.cpp`). |
 | `src/3rdParty` | Vendored libraries: Catch2 (amalgamated files) and spdlog. |
+| `examples` | Sample zone files. |
+
+The project builds with CMake on Windows, Linux and macOS (`CMakeLists.txt` at the root), and the
+`.vcxproj` files and `src/learning/learning.slnx` still work in Visual Studio.
 
 The parser's entry points are `ParseZoneText` and `ParseZoneFile` (`ZoneParser.h`). Problems
 are reported through a `DiagnosticSink` (a severity, a message and a line number), and the
@@ -22,19 +26,25 @@ See CONTRIBUTING.md
 
 ## Running the tests
 
-From `src\learning\x64\Debug`
-Or `build\bin`:
-```powershell
-.\SprocketDNS.Tests.exe
+With CMake, from the repository root:
+
+```bash
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
-Useful options:
+`ctest` runs the whole Catch2 binary as one test. To run the binary yourself, use the
+`SprocketDNS.Tests` executable in `build/bin` (with a Visual Studio generator it is in
+`build/bin/Debug`). From a Visual Studio build it is in `src\learning\x64\Debug`.
 
-```powershell
-.\SprocketDNS.Tests.exe --list-tests
-.\SprocketDNS.Tests.exe -s
-.\SprocketDNS.Tests.exe "*TTL*"
-.\SprocketDNS.Tests.exe -d yes
+Useful options (shown for Linux/macOS; on Windows use `.\SprocketDNS.Tests.exe`):
+
+```bash
+./SprocketDNS.Tests --list-tests
+./SprocketDNS.Tests -s
+./SprocketDNS.Tests "*TTL*"
+./SprocketDNS.Tests -d yes
 ```
 
 - `--list-tests` lists the test names.
@@ -50,9 +60,9 @@ Command Arguments.
 Tests tagged `[.][known-limitation]` are hidden, so they don't run or count in a normal run.
 They describe behaviour we want but haven't built yet, and they **fail on purpose** today:
 
-```powershell
-.\SprocketDNS.Tests.exe --list-tests "[known-limitation]"
-.\SprocketDNS.Tests.exe "[known-limitation]"
+```bash
+./SprocketDNS.Tests --list-tests "[known-limitation]"
+./SprocketDNS.Tests "[known-limitation]"
 ```
 
 When you implement one, remove its `[.][known-limitation]` tags so it becomes a normal test.
@@ -85,8 +95,8 @@ If the report is empty or
 shows the wrong files, the `--sources` pattern needs adjusting. If the command isn't found,
 the installer didn't add itself to `PATH`; use `C:\Program Files\OpenCppCoverage\OpenCppCoverage.exe`.
 
-OpenCppCoverage is Windows only. On Linux and macOS use gcov/gcovr or llvm-cov once there is
-a CMake build.
+OpenCppCoverage is Windows only. On Linux and macOS use gcov/gcovr or llvm-cov with the CMake
+build; there is no coverage setup for those yet.
 
 ## Parser rules we decided on
 
@@ -116,8 +126,15 @@ RRsets).
   (the zone is created from the SOA's own name). Check it in the coverage report.
 - MX and other record types give "not supported yet".
 
-## Linux
+## Platforms
 
-Not built on Linux yet. A `.vcxproj` only works in Visual Studio, so a `CMakeLists.txt`
-(library, exe and tests) is needed. File names in `#include` lines must match the real file
-names exactly, because Linux is case-sensitive and Windows is not.
+- **Windows:** built and tested with Visual Studio (`.vcxproj`).
+- **macOS:** the CMake build and all tests pass (checked with Apple clang).
+- **Linux:** not checked yet. File names in `#include` lines must match the real file names
+  exactly, because Linux is case-sensitive and Windows and macOS usually are not.
+
+## Contributing and licence
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md) and the
+[Security Policy](SECURITY.md). SprocketDNS is licensed under the GNU General Public License
+v3.0 (see [LICENSE](LICENSE)).
