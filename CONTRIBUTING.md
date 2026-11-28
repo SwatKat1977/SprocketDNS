@@ -23,7 +23,7 @@ Security problems should not be reported in public issues; see
 |---|---|
 | `src/SprocketDNS.Core` | The library (`include/sprocketdns/` and `src/`) |
 | `src/SprocketDNS.Tests` | Unit tests (Catch2) |
-| `src/learning` | Scratch project for experiments |
+| `src/learning` | Temporary scratch project, until the real service exists. Not built by default; enable with `-DSPROCKETDNS_BUILD_LEARNING=ON` |
 | `src/3rdParty` | Bundled dependencies (Catch2, spdlog) |
 
 ## Building and testing
