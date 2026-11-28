@@ -1,0 +1,10 @@
+# Window Specific
+.vs
+x64/
+*.user
+
+# Apple Mac Specific
+.ds_store
+
+# Linus Specific
+

@@ -1,0 +1,54 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClInclude Include="include\sprocketdns\Diagnostics.h">
+      <Filter>includes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\sprocketdns\DNSName.h">
+      <Filter>includes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\sprocketdns\Logging.h">
+      <Filter>includes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\sprocketdns\Zone.h">
+      <Filter>includes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\sprocketdns\ZoneParser.h">
+      <Filter>includes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\sprocketdns\ZoneRecordType.h">
+      <Filter>includes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\sprocketdns\ZoneResourceRecord.h">
+      <Filter>includes</Filter>
+    </ClInclude>
+    <ClInclude Include="src\NumericUtils.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\StringUtils.h">
+      <Filter>src</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\Logging.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\StringUtils.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Zone.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ZoneParser.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="includes">
+      <UniqueIdentifier>{86f659cc-8a39-4a20-b647-915f2a479298}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src">
+      <UniqueIdentifier>{5aebdd0b-caab-42f6-bdf5-5ebab25951d1}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>
