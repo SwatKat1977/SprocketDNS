@@ -29,7 +29,7 @@ enum class OpCode : std::uint8_t {
     Query  = 0,
     IQuery [[deprecated("inverse query is obsolete (RFC 3425)")]]= 1,
     Status = 2,
-    // 3 : unassigned 
+    // 3 : unassigned
     Notify = 4,
     Update = 5,
     Dso = 6
@@ -97,7 +97,7 @@ struct DnsMessageHeader {
     // -----------
     // 0 means query, 1 means response.
     bool isResponse = false;
- 
+
     // The kind of request: e.g, 0 is a standard query, 2 is status.
     OpCode opCode = OpCode::Query;
 
@@ -110,10 +110,10 @@ struct DnsMessageHeader {
 
     // Recursion Desired. The client asks the server to resolve the name fully.
     bool recursionDesired = false;
-  
+
     // Recursion Available. The server says whether it will do recursion.
     bool isRecursionAvailable = false;
- 
+
     // The Z bit is reserved: ignored on receive, sent as 0.
 
     // Authentic Data (DNSSEC, set by a validating resolver).
@@ -130,6 +130,6 @@ struct DnsMessageHeader {
     std::uint16_t additionalCount = 0;
 };
 
-} // namespace sprocketDNS
+}   // namespace sprocketDNS
 
-#endif // DNSMESSAGEHEADER_H_
+#endif  // DNSMESSAGEHEADER_H_
