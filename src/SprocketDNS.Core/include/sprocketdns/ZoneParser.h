@@ -43,4 +43,4 @@ std::optional<Zone> ParseZoneFile(
 
 }   // namespace sprocketDNS
 
-#endif // ZONEPARSER_H_
+#endif  // ZONEPARSER_H_

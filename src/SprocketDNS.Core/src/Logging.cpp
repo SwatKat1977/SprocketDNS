@@ -23,11 +23,11 @@
 #include <memory>
 #include <utility>
 #include <vector>
-#include <spdlog/spdlog.h>
-#include <spdlog/sinks/basic_file_sink.h>
-#include <spdlog/sinks/rotating_file_sink.h>
-#include <spdlog/sinks/stdout_color_sinks.h>
-#include <spdlog/sinks/stdout_sinks.h>
+#include <spdlog/spdlog.h>                      //  NOLINT
+#include <spdlog/sinks/basic_file_sink.h>       //  NOLINT
+#include <spdlog/sinks/rotating_file_sink.h>    //  NOLINT
+#include <spdlog/sinks/stdout_color_sinks.h>    //  NOLINT
+#include <spdlog/sinks/stdout_sinks.h>          //  NOLINT
 
 namespace sprocketDNS {
 
@@ -40,6 +40,7 @@ spdlog::level::level_enum ToSpdlogLevel(Severity severity) {
     case Severity::Warning: return spdlog::level::warn;
     case Severity::Error:   return spdlog::level::err;
     }
+
     return spdlog::level::info;  // unreachable; keeps compilers quiet
 }
 
@@ -53,8 +54,7 @@ void SetupLogging(const DiagnosticSettings& settings) {
         if (settings.logToConsoleColour) {
             sinks.push_back(
                 std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
-        }
-        else {
+        } else {
             sinks.push_back(
                 std::make_shared<spdlog::sinks::stdout_sink_mt>());
         }
@@ -67,8 +67,7 @@ void SetupLogging(const DiagnosticSettings& settings) {
                 std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
                     settings.logFilePath, settings.maxFileSizeBytes,
                     settings.maxFiles));
-        }
-        else {
+        } else {
             sinks.push_back(
                 std::make_shared<spdlog::sinks::basic_file_sink_mt>(
                     settings.logFilePath));
@@ -90,8 +89,7 @@ DiagnosticSink MakeLoggingSink() {
         const auto level = ToSpdlogLevel(d.severity);
         if (d.line > 0) {
             spdlog::log(level, "[line {}] {}", d.line, d.message);
-        }
-        else {
+        } else {
             spdlog::log(level, "{}", d.message);
         }
         };
