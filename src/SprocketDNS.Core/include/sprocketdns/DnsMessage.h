@@ -24,7 +24,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include "DNSMessageHeader.h"
+#include "DnsMessageHeader.h"
 
 namespace sprocketDNS {
 
