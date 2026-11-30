@@ -152,57 +152,30 @@ std::vector<std::string> ReadQuestionName(ByteReader& reader) {
     return labels;
 }
 
-std::string& ReadQuestion(ByteReader& reader) {
-    std::vector<std::string> name = ReadQuestionName(reader);
+DnsQuestion ReadQuestion(ByteReader& reader) {
+    DnsQuestion question;
+    question.qName = ReadQuestionName(reader);
+    question.qType = reader.ReadUInt16();
+    question.qClass = reader.ReadUInt16();
 
-
-    while (true) {
-
-    }
-
-    const auto length = reader.ReadUInt8();
-    if (length == 0) {
-            throw std::runtime_error("Invalid label length");
-    }
-
-    while (true) {
-        const auto value = reader.ReadUInt8();
-
-        if (value == 0) {
-
-            std::cout << "LABEL: " << label << "\n";
-            if (label.size() != length) {
-                throw std::runtime_error("Label length mismatch");
-            }
-
-            return l;
-
-        }
-
-        label.clear();
-        length = 0;
-        continue;
-    }
-
-    length = value;
-
+    return question;
 }
 
 DnsQuestionsList DecodeQuestionSection(ByteReader& reader,
                                        const DnsMessageHeader& header) {
+    DnsQuestionsList questions;
+
+    // If no questions then just return an empty questions list.
     if (header.questionCount == 0) {
-        // FORMERR: A query with QDCOUNT of zero is not valid.
         return {};
     }
 
-    while (true) {
-        const auto length = reader.ReadUInt8();
-
-        if (length == 0) break;                 // end of name
-        // top two bits 11 -> pointer; otherwise a label of `length` bytes
+    for (std::size_t count = 0; count < header.questionCount; ++count) {
+        DnsQuestion question = ReadQuestion(reader);
+        questions.push_back(std::move(question));
     }
 
-    return {};
+    return questions;
 }
 
 }  // namespace sprocketDNS
