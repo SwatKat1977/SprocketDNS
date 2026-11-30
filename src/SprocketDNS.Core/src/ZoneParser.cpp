@@ -19,7 +19,6 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include <charconv>
 #ifdef _WIN32
   #define WIN32_LEAN_AND_MEAN
   #define NOMINMAX
@@ -30,9 +29,10 @@
   #include <arpa/inet.h>
 #endif
 
+#include <charconv>
 #include <fstream>
 #include <sstream>
-#include <spdlog/fmt/fmt.h>
+#include <spdlog/fmt/fmt.h>     //  NOLINT
 #include "DNSName.h"
 #include "NumericUtils.h"
 #include "StringUtils.h"
@@ -137,7 +137,6 @@ std::vector<ZoneEntry> BuildZoneEntries(std::string_view text) {
 
             // remember where the line starts.
             entryStart = line.data();
-
         }
 
         // ---- State that lives for one line ----------------------------
@@ -339,9 +338,11 @@ static std::uint32_t ParseUint32(const std::string& text) {
     if (ec == std::errc::result_out_of_range) {
         throw std::overflow_error("Number too large: '" + text + "'");
     }
-    if (ec != std::errc{} || ptr != end) {
+
+    if (ec != std::errc {} || ptr != end) {
         throw std::invalid_argument("Bad number '" + text + "'");
     }
+
     return value;
 }
 
@@ -377,7 +378,7 @@ ZoneResourceRecord BuildRecord(const std::string &owner,
                  ttl.value(),
                  ParseIPv6(a.at(0)) };
     }
-    
+
     if (type == ZONE_TYPE_CNAME) {
         RejectExtraFields(a, 1);
         return { owner,
@@ -386,7 +387,7 @@ ZoneResourceRecord BuildRecord(const std::string &owner,
                  ttl.value(),
                  NameRData{ Absolute(a.at(0), origin) } };
     }
-    
+
     if (type == ZONE_TYPE_NS) {
         RejectExtraFields(a, 1);
         return { owner,
@@ -423,7 +424,7 @@ ZoneResourceRecord BuildRecord(const std::string &owner,
                       ParseTtl(a.at(4)),    ParseTtl(a.at(5)),
                       ParseTtl(a.at(6)) };
 
-        const uint32_t recordTtl = ttl.value_or(soa.minimum);   // ttl ?? soa.Minimum
+        const uint32_t recordTtl = ttl.value_or(soa.minimum);
         return { owner,
                  ZoneRecordType::SOA,
                  CLASS_IN,
@@ -468,7 +469,9 @@ std::optional<Zone> ParseZoneText(
 
             if (directive == "$TTL") {
                 if (entry.tokens.size() < 2) {
-                    report({ Severity::Error, "$TTL needs a value", entry.lineNumber });
+                    report({ Severity::Error,
+                             "$TTL needs a value",
+                             entry.lineNumber });
                     return std::nullopt;
                 }
 
@@ -487,16 +490,16 @@ std::optional<Zone> ParseZoneText(
                     return std::nullopt;
                 }
 
-            }
-            else if (directive == "$ORIGIN") {
+            } else if (directive == "$ORIGIN") {
                 if (entry.tokens.size() < 2) {
-                    report({ Severity::Error, "$ORIGIN needs a value", entry.lineNumber });
+                    report({ Severity::Error,
+                             "$ORIGIN needs a value",
+                             entry.lineNumber });
                     return std::nullopt;
                 }
 
                 origin = DnsName::Normalise(std::string(entry.tokens[1]));
-            }
-            else {
+            } else {
                 report({ Severity::Warning,
                          fmt::format("Invalid directive: {}", entry.sourceText),
                          entry.lineNumber });
@@ -536,8 +539,7 @@ std::optional<Zone> ParseZoneText(
                     }
                     sawClass = true;
                     ++tokenIndex;
-                }
-                else if (!token.empty() && token[0] >= '0' &&
+                } else if (!token.empty() && token[0] >= '0' &&
                     token[0] <= '9') {
                     if (ttl) {
                         throw std::invalid_argument(
@@ -545,8 +547,7 @@ std::optional<Zone> ParseZoneText(
                     }
                     ttl = ParseTtl(token);
                     ++tokenIndex;
-                }
-                else {
+                } else {
                     break;                   // reached the record type
                 }
             }

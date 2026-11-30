@@ -28,6 +28,9 @@
     <ClInclude Include="src\StringUtils.h">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="include\sprocketdns\ByteReader.h">
+      <Filter>includes</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Logging.cpp">
@@ -40,6 +43,9 @@
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\ZoneParser.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ByteReader.cpp">
       <Filter>src</Filter>
     </ClCompile>
   </ItemGroup>

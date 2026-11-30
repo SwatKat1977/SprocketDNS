@@ -19,8 +19,8 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifndef ZONEFILEPARSER_H_
-#define ZONEFILEPARSER_H_
+#ifndef ZONEPARSER_H_
+#define ZONEPARSER_H_
 #include <optional>
 #include <string>
 #include <filesystem>
@@ -43,4 +43,4 @@ std::optional<Zone> ParseZoneFile(
 
 }   // namespace sprocketDNS
 
-#endif // ZONEFILEPARSER_H_
+#endif  // ZONEPARSER_H_
