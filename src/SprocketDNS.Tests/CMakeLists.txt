@@ -9,6 +9,7 @@ target_compile_features(catch2_amalgamated PUBLIC cxx_std_20)
 
 add_executable(SprocketDNS.Tests
     ByteReaderTests.cpp
+    DnsMessageDecoderTests.cpp
     ZoneFileParserTests.cpp
     ZoneTests.cpp)
 

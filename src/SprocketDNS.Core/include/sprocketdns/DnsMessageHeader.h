@@ -21,9 +21,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef DNSMESSAGEHEADER_H_
 #define DNSMESSAGEHEADER_H_
+#include <cstddef>
 #include <cstdint>
 
 namespace sprocketDNS {
+
+constexpr std::size_t DNS_MSG_HEADER_SIZE = 12;
 
 enum class OpCode : std::uint8_t {
     Query  = 0,
@@ -79,7 +82,7 @@ Header (12 bytes)
 +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
 |                      ID                       |   bytes 0-1
 +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-|QR|   Opcode  |AA|TC|RD|RA|   Z    |   RCODE   |   bytes 2-3
+|QR|   Opcode  |AA|TC|RD|RA| Z|AD|CD|   RCODE   |   bytes 2-3
 +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
 |                    QDCOUNT                    |   bytes 4-5   number of questions
 |                    ANCOUNT                    |   bytes 6-7   number of answers

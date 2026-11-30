@@ -57,8 +57,71 @@ TEST_CASE("Truncated ReadUInt16 does not move the position") {
     std::array<std::uint8_t, 1> value = {0x0B};
     ByteReader reader(value);
 
-    CHECK_THROWS_AS(reader.ReadUInt16(), std::runtime_error);
+    CHECK_THROWS_AS(reader.ReadUInt16(), ByteReaderError);
     CHECK(reader.GetPosition() == 0);
+}
+
+TEST_CASE("Truncated read throws ByteReaderError (a runtime_error)") {
+    std::array<std::uint8_t, 0> value = {};
+
+    ByteReader reader8(value);
+    CHECK_THROWS_AS(reader8.ReadUInt8(), ByteReaderError);
+
+    // Existing callers catching std::runtime_error must still work.
+    ByteReader reader16(value);
+    CHECK_THROWS_AS(reader16.ReadUInt16(), std::runtime_error);
+}
+
+TEST_CASE("Truncated ReadUInt8 does not move the position") {
+    std::array<std::uint8_t, 0> value = {};
+    ByteReader reader(value);
+
+    CHECK_THROWS_AS(reader.ReadUInt8(), ByteReaderError);
+    CHECK(reader.GetPosition() == 0);
+}
+
+TEST_CASE("Reading exactly to the end of the buffer succeeds") {
+    std::array<std::uint8_t, 3> value = {0x0B, 0x01, 0x00};
+    ByteReader reader(value);
+
+    CHECK(reader.ReadUInt8() == 11);
+    CHECK(reader.ReadUInt16() == 256);
+    CHECK(reader.GetPosition() == 3);
+}
+
+TEST_CASE("Truncation message reports needed and remaining bytes") {
+    std::array<std::uint8_t, 1> value = {0x0B};
+    ByteReader reader(value);
+
+    CHECK_THROWS_WITH(reader.ReadUInt16(),
+                      "Packet truncated: need 2 byte(s), 1 remaining");
+}
+
+TEST_CASE("Reads keep failing once the buffer is exhausted") {
+    std::array<std::uint8_t, 1> value = {0x0B};
+    ByteReader reader(value);
+    CHECK(reader.ReadUInt8() == 11);
+
+    CHECK_THROWS_AS(reader.ReadUInt8(), ByteReaderError);
+    CHECK_THROWS_AS(reader.ReadUInt8(), ByteReaderError);
+    CHECK(reader.GetPosition() == 1);
+}
+
+TEST_CASE("ReadUInt16 reads from a non-zero position") {
+    // The 16-bit value starts at offset 1, so this catches an
+    // implementation that always reads from the start of the buffer.
+    std::array<std::uint8_t, 3> value = {0xFF, 0x12, 0x34};
+    ByteReader reader(value);
+    CHECK(reader.ReadUInt8() == 0xFF);
+    CHECK(reader.ReadUInt16() == 0x1234);
+}
+
+TEST_CASE("Reader over a subspan only sees that window") {
+    std::array<std::uint8_t, 4> value = {0xAA, 0x00, 0x07, 0xBB};
+    ByteReader reader(std::span<const std::uint8_t>(value).subspan(1, 2));
+
+    CHECK(reader.ReadUInt16() == 7);
+    CHECK_THROWS_AS(reader.ReadUInt8(), ByteReaderError);
 }
 
 TEST_CASE("ReadUInt8 empty buffer") {
