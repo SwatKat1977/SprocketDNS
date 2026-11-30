@@ -134,7 +134,7 @@ std::vector<std::string> ReadQuestionName(ByteReader& reader) {
 
     while (true) {
         auto label = ReadQuestionNameLabel(reader);
-        if (!label.size()) {
+        if (label.empty()) {
             break;
         }
 
@@ -144,7 +144,7 @@ std::vector<std::string> ReadQuestionName(ByteReader& reader) {
             throw std::runtime_error("Name is longer than 255 bytes");
         }
 
-        labels.push_back(label);
+        labels.push_back(std::move(label));
         // Count label, plus the label length byte.
         runningTotal += labelLength;
     }
@@ -153,7 +153,8 @@ std::vector<std::string> ReadQuestionName(ByteReader& reader) {
 }
 
 std::string& ReadQuestion(ByteReader& reader) {
-    std::vector<std::string> labels;
+    std::vector<std::string> name = ReadQuestionName(reader);
+
 
     while (true) {
 
