@@ -19,7 +19,7 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "BytesReader.h"
+#include "ByteReader.h"
 
 namespace sprocketDNS {
 

@@ -21,6 +21,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef BYTESREADER_H_
 #define BYTESREADER_H_
+#include <span>
 
 namespace sprocketDNS {
 
@@ -28,7 +29,7 @@ class ByteReader {
  public:
     explicit ByteReader(std::span<const std::uint8_t> buffer);
 
-    constexpr std::size_t Position() const { return position_; }
+    constexpr std::size_t GetPosition() const { return position_; }
 
     constexpr std::size_t Remaining() const {
         return buffer_.size() - position_;
