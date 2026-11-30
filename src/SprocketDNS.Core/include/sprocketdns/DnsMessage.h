@@ -28,25 +28,32 @@
 
 namespace sprocketDNS {
 
-enum class QType : std::uint16_t {
-    A     = 1,
-    NS    = 2,
-    CNAME = 5,
-    SOA   = 6,
-    PTR   = 12,
-    MX    = 15,
-    TXT   = 16,
-    AAAA  = 28,
-    AXFR  = 252,    // (zone transfer)
-    ANY   = 255     // (all records)
-};
+// Query types (QTYPE). Held as plain numbers so an unknown type from the
+// network is carried through unchanged. See RFC 1035 section 3.2.2 and 3.2.3.
+namespace qtype {
 
-enum class QClass : std::uint16_t {
-    IN  = 1,        //  IN (Internet)
-    CH  = 3,        //  CH (Chaos)
-    HS  = 4,        // HS (Hesiod)
-    ANY = 255
-};
+inline constexpr std::uint16_t A = 1;
+inline constexpr std::uint16_t NS = 2;
+inline constexpr std::uint16_t CNAME = 5;
+inline constexpr std::uint16_t SOA = 6;
+inline constexpr std::uint16_t PTR = 12;
+inline constexpr std::uint16_t MX = 15;
+inline constexpr std::uint16_t TXT = 16;
+inline constexpr std::uint16_t AAAA = 28;
+inline constexpr std::uint16_t AXFR = 252;    // (zone transfer)
+inline constexpr std::uint16_t ANY = 255;    // (all records)
+
+}   // namespace qtype
+
+// Query classes (QCLASS). See RFC 1035 section 3.2.4.
+namespace qclass {
+
+inline constexpr std::uint16_t IN = 1;
+inline constexpr std::uint16_t CH = 3;
+inline constexpr std::uint16_t HS = 4;
+inline constexpr std::uint16_t ANY = 255;
+
+}   // namespace qclass
 
 using Labels = std::vector<std::string>;
 
@@ -69,8 +76,8 @@ www.example.com becomes:
 */
 struct DnsQuestion {
     Labels qName;
-    QType qType = QType::A;
-    QClass qClass = QClass::IN;
+    std::uint16_t qType = qtype::A;
+    std::uint16_t qClass = qclass::IN;
 };
 
 
