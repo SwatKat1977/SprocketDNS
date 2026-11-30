@@ -19,13 +19,18 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include "DnsMessageDecoder.h"
 #include "DnsMessageHeader.h"
 #include "ByteReader.h"
 
 namespace sprocketDNS {
+
+constexpr uint8_t MAX_QUESTION_LABEL_LENGTH = 63;
+constexpr std::size_t MAX_QUESTION_NAME_LENGTH = 255;
 
 namespace {
 
@@ -99,18 +104,104 @@ HeaderDecodeResult DecodeHeader(const std::span<const std::uint8_t> buffer) {
     return result;
 }
 
-#ifdef TEMP_DISABLE
+std::string ReadQuestionNameLabel(ByteReader& reader) {
+    const auto length = reader.ReadUInt8();
+
+    // End of question name.
+    if (length == 0) {
+        return "";
+    }
+
+    if (length > MAX_QUESTION_LABEL_LENGTH) {
+        throw std::runtime_error("Invalid label length");
+    }
+
+    std::string label;
+
+    for (uint8_t index = 0; index < length; ++index) {
+        label.push_back(static_cast<char>(reader.ReadUInt8()));
+    }
+
+    return label;
+}
+
+std::vector<std::string> ReadQuestionName(ByteReader& reader) {
+    std::vector<std::string> labels;
+
+    // Start runningTotal at 1 as the labels 0 byte terminator needs to be
+    // counted as part of max length.
+    std::size_t runningTotal = 1;
+
+    while (true) {
+        auto label = ReadQuestionNameLabel(reader);
+        if (!label.size()) {
+            break;
+        }
+
+        // A label costs its characters plus one length byte
+        std::size_t labelLength = label.size() + 1;
+        if ((labelLength + runningTotal) > MAX_QUESTION_NAME_LENGTH) {
+            throw std::runtime_error("Name is longer than 255 bytes");
+        }
+
+        labels.push_back(label);
+        // Count label, plus the label length byte.
+        runningTotal += labelLength;
+    }
+
+    return labels;
+}
+
+std::string& ReadQuestion(ByteReader& reader) {
+    std::vector<std::string> labels;
+
+    while (true) {
+
+    }
+
+    const auto length = reader.ReadUInt8();
+    if (length == 0) {
+            throw std::runtime_error("Invalid label length");
+    }
+
+    while (true) {
+        const auto value = reader.ReadUInt8();
+
+        if (value == 0) {
+
+            std::cout << "LABEL: " << label << "\n";
+            if (label.size() != length) {
+                throw std::runtime_error("Label length mismatch");
+            }
+
+            return l;
+
+        }
+
+        label.clear();
+        length = 0;
+        continue;
+    }
+
+    length = value;
+
+}
+
 DnsQuestionsList DecodeQuestionSection(ByteReader& reader,
                                        const DnsMessageHeader& header) {
+    if (header.questionCount == 0) {
+        // FORMERR: A query with QDCOUNT of zero is not valid.
+        return {};
+    }
 
     while (true) {
         const auto length = reader.ReadUInt8();
+
         if (length == 0) break;                 // end of name
         // top two bits 11 -> pointer; otherwise a label of `length` bytes
     }
 
-    return nullopt;  // TODO: implement question section decoding
+    return {};
 }
-#endif  // TEMP_DISABLE
 
 }  // namespace sprocketDNS

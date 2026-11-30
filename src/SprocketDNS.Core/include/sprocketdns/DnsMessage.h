@@ -50,6 +50,23 @@ enum class QClass : std::uint16_t {
 
 using Labels = std::vector<std::string>;
 
+/*
++-------------------- - +
+| QNAME | variable length
++ -------------------- - +
+| QTYPE | 2 bytes
++ -------------------- - +
+| QCLASS | 2 bytes
++ -------------------- - +
+
+QNAME
+A domain name is stored as a sequence of labels, each one preceded by a length
+byte, and the whole name ends with a zero byte. The dots aren't stored.
+
+www.example.com becomes:
+03 77 77 77   07 65 78 61 6D 70 6C 65   03 63 6F 6D   00
+ 3  w  w  w    7  e  x  a  m  p  l  e    3  c  o  m    end
+*/
 struct DnsQuestion {
     Labels qName;
     QType qType = QType::A;
