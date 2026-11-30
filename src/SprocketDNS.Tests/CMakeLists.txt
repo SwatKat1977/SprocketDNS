@@ -8,6 +8,7 @@ target_include_directories(catch2_amalgamated SYSTEM
 target_compile_features(catch2_amalgamated PUBLIC cxx_std_20)
 
 add_executable(SprocketDNS.Tests
+    ByteReaderTests.cpp
     ZoneFileParserTests.cpp
     ZoneTests.cpp)
 
