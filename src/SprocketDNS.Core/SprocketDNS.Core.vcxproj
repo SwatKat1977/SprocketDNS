@@ -144,6 +144,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="include\sprocketdns\ByteReader.h" />
     <ClInclude Include="include\sprocketdns\Diagnostics.h" />
     <ClInclude Include="include\sprocketdns\DNSName.h" />
     <ClInclude Include="include\sprocketdns\Logging.h" />
@@ -155,6 +156,7 @@
     <ClInclude Include="src\StringUtils.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="src\ByteReader.cpp" />
     <ClCompile Include="src\Logging.cpp" />
     <ClCompile Include="src\StringUtils.cpp" />
     <ClCompile Include="src\Zone.cpp" />

@@ -144,6 +144,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\3rdParty\catch2\catch_amalgamated.cpp" />
+    <ClCompile Include="ByteReaderTests.cpp" />
     <ClCompile Include="ZoneFileParserTests.cpp" />
     <ClCompile Include="ZoneTests.cpp" />
   </ItemGroup>
