@@ -19,7 +19,9 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include "DnsMessageEncoder.h"
 #include "ByteWriter.h"
 #include "DnsMessage.h"
@@ -27,13 +29,39 @@
 
 namespace sprocketDNS {
 
-/*
-www.example.com becomes:
-03 77 77 77   07 65 78 61 6D 70 6C 65   03 63 6F 6D   00
- 3  w  w  w    7  e  x  a  m  p  l  e    3  c  o  m    end
-*/
+void EncodeName(ByteWriter& writer, const Labels& labels) {
+    // Starts at 1 for the final 0 byte.
+    std::size_t runningTotal = 1;
 
-void EncodeQuestion() {
+    for (const auto& label : labels) {
+        if (label.empty()) {
+            throw DnsEncodeError("Label is empty");
+        }
+
+        if (label.size() > MAX_LABEL_LENGTH) {
+            throw DnsEncodeError(
+                "Label exceeds maximum length of 63 characters");
+        }
+
+        // A label costs its characters plus one length byte.
+        runningTotal += label.size() + 1;
+        if (runningTotal > MAX_QUESTION_NAME_LENGTH) {
+            throw DnsEncodeError("Name is longer than 255 bytes");
+        }
+        writer.WriteUInt8(static_cast<std::uint8_t>(label.size()));
+        writer.WriteBytes(std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(label.data()),
+                                                  label.size()));
+    }
+
+    // Write the terminating zero byte for the QNAME
+    writer.WriteUInt8(0);
+}
+
+void EncodeQuestion(ByteWriter& writer, const DnsQuestion& question) {
+    EncodeName(writer, question.qName);
+    writer.WriteUInt16(question.qType);
+    writer.WriteUInt16(question.qClass);
 }
 
 void EncodeHeader(ByteWriter& writer,

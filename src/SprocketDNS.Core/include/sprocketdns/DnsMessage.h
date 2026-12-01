@@ -28,6 +28,10 @@
 
 namespace sprocketDNS {
 
+constexpr std::size_t MAX_QUESTION_NAME_LENGTH = 255;
+
+constexpr std::size_t MAX_LABEL_LENGTH = 63;
+
 // Query types (QTYPE). Held as plain numbers so an unknown type from the
 // network is carried through unchanged. See RFC 1035 section 3.2.2 and 3.2.3.
 namespace qtype {

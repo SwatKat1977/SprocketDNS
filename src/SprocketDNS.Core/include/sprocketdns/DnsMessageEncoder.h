@@ -21,16 +21,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef DNSMESSAGEENCODER_H_
 #define DNSMESSAGEENCODER_H_
-#include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <stdexcept>
 #include "ByteWriter.h"
 #include "DnsMessage.h"
 #include "DnsMessageHeader.h"
 
 namespace sprocketDNS {
 
+
+class DnsEncodeError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
 std::vector<std::uint8_t> EncodeMessage(DnsMessage& msg);
+
+void EncodeName(ByteWriter& writer, const Labels& labels);
+
+void EncodeQuestion(ByteWriter& writer, const DnsQuestion& question);
 
 void EncodeHeader(ByteWriter& writer, const DnsMessageHeader& header);
 

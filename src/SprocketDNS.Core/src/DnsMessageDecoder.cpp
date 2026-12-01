@@ -19,11 +19,9 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -35,7 +33,6 @@ namespace sprocketDNS {
 
 namespace {
 
-constexpr std::size_t MAX_QUESTION_NAME_LENGTH = 255;
 
 [[nodiscard]] constexpr std::optional<OpCode> ToOpCode(
     std::uint8_t v) noexcept {
