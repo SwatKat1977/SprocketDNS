@@ -23,7 +23,7 @@
 #define ZONEPARSER_H_
 #include <optional>
 #include <string>
-#include <filesystem>
+#include <filesystem>   // NOLINT
 #include "Zone.h"
 #include "Diagnostics.h"
 

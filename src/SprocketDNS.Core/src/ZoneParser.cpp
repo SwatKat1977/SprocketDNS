@@ -32,6 +32,9 @@
 #include <charconv>
 #include <fstream>
 #include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 #include <spdlog/fmt/fmt.h>     //  NOLINT
 #include "DNSName.h"
 #include "NumericUtils.h"
