@@ -25,6 +25,11 @@ std::uint16_t FlagsOf(const DnsMessageHeader& header) {
     return static_cast<std::uint16_t>((bytes[2] << 8) | bytes[3]);
 }
 
+std::vector<std::uint8_t> WrittenBytes(const ByteWriter& writer) {
+    const auto data = writer.Data();
+    return std::vector<std::uint8_t>(data.begin(), data.end());
+}
+
 // OpCode 1 (IQuery) is deprecated, so build it without naming the enumerator.
 constexpr OpCode kIQuery = static_cast<OpCode>(1);
 
@@ -281,4 +286,126 @@ TEST_CASE("Decoding then encoding a header reproduces the original bytes") {
     REQUIRE(result.status == DecodeStatus::Ok);
 
     CHECK(EncodeToBytes(result.header) == original);
+}
+
+TEST_CASE("EncodeQuestion writes name, type and class") {
+    ByteWriter writer;
+    DnsQuestion question;
+    question.qName = { "www", "example", "com" };
+    question.qType = qtype::A;
+    question.qClass = qclass::IN;
+
+    EncodeQuestion(writer, question);
+
+    const std::vector<std::uint8_t> expected = {
+        3, 'w', 'w', 'w',
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm',
+        0,
+        0x00, 0x01,
+        0x00, 0x01 };
+    const auto data = writer.Data();
+    CHECK(std::vector<std::uint8_t>(data.begin(), data.end()) == expected);
+}
+
+TEST_CASE("EncodeQuestion encodes the root name as a single zero byte") {
+    ByteWriter writer;
+    DnsQuestion question;      // empty qName
+    question.qType = qtype::A;
+    question.qClass = qclass::IN;
+
+    EncodeQuestion(writer, question);
+
+    const std::vector<std::uint8_t> expected = { 0, 0x00, 0x01, 0x00, 0x01 };
+    CHECK(WrittenBytes(writer) == expected);
+}
+
+TEST_CASE("EncodeName rejects an empty label") {
+    ByteWriter writer;
+
+    SECTION("in the middle of a name") {
+        const Labels labels = { "www", "", "com" };
+        CHECK_THROWS_AS(EncodeName(writer, labels), DnsEncodeError);
+    }
+
+    SECTION("as the only label") {
+        const Labels labels = { "" };
+        CHECK_THROWS_AS(EncodeName(writer, labels), DnsEncodeError);
+    }
+}
+
+TEST_CASE("EncodeName enforces the 63 byte label limit") {
+    SECTION("63 characters is accepted") {
+        ByteWriter writer;
+        const Labels labels = { std::string(63, 'a') };
+
+        EncodeName(writer, labels);
+
+        // length byte + 63 characters + terminator
+        CHECK(writer.GetPosition() == 65);
+    }
+
+    SECTION("64 characters is rejected") {
+        ByteWriter writer;
+        const Labels labels = { std::string(64, 'a') };
+
+        CHECK_THROWS_AS(EncodeName(writer, labels), DnsEncodeError);
+    }
+}
+
+TEST_CASE("EncodeName enforces the 255 byte name limit") {
+    SECTION("exactly 255 bytes is accepted") {
+        ByteWriter writer;
+        const Labels labels = { std::string(63, 'a'), std::string(63, 'b'),
+                               std::string(63, 'c'), std::string(61, 'd') };
+
+        EncodeName(writer, labels);
+
+        CHECK(writer.GetPosition() == 255);
+    }
+
+    SECTION("256 bytes is rejected") {
+        ByteWriter writer;
+        const Labels labels = { std::string(63, 'a'), std::string(63, 'b'),
+                               std::string(63, 'c'), std::string(62, 'd') };
+
+        CHECK_THROWS_AS(EncodeName(writer, labels), DnsEncodeError);
+    }
+}
+
+TEST_CASE("An encoded question decodes back to the same question") {
+    DnsQuestion original;
+    original.qName = { "www", "example", "com" };
+
+    SECTION("a known type and class") {
+        original.qType = qtype::AAAA;
+        original.qClass = qclass::IN;
+    }
+
+    SECTION("an unknown type and class are carried through") {
+        original.qType = 99;
+        original.qClass = 2;
+    }
+
+    SECTION("the root name") {
+        original.qName.clear();
+        original.qType = qtype::A;
+        original.qClass = qclass::IN;
+    }
+
+    ByteWriter writer;
+    EncodeQuestion(writer, original);
+
+    const auto bytes = WrittenBytes(writer);
+    ByteReader reader(bytes);
+    DnsMessageHeader header;
+    header.questionCount = 1;
+
+    const auto questions = DecodeQuestionSection(reader, 1);
+
+    REQUIRE(questions.size() == 1);
+    CHECK(questions[0].qName == original.qName);
+    CHECK(questions[0].qType == original.qType);
+    CHECK(questions[0].qClass == original.qClass);
+    CHECK(reader.Remaining() == 0);
 }
