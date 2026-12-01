@@ -146,6 +146,9 @@
   <ItemGroup>
     <ClInclude Include="include\sprocketdns\ByteReader.h" />
     <ClInclude Include="include\sprocketdns\Diagnostics.h" />
+    <ClInclude Include="include\sprocketdns\DnsMessage.h" />
+    <ClInclude Include="include\sprocketdns\DnsMessageDecoder.h" />
+    <ClInclude Include="include\sprocketdns\DnsMessageHeader.h" />
     <ClInclude Include="include\sprocketdns\DNSName.h" />
     <ClInclude Include="include\sprocketdns\Logging.h" />
     <ClInclude Include="include\sprocketdns\Zone.h" />
@@ -157,6 +160,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\ByteReader.cpp" />
+    <ClCompile Include="src\DnsMessageDecoder.cpp" />
     <ClCompile Include="src\Logging.cpp" />
     <ClCompile Include="src\StringUtils.cpp" />
     <ClCompile Include="src\Zone.cpp" />

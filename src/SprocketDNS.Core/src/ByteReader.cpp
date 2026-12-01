@@ -19,7 +19,7 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include <stdexcept>
+#include <string>
 #include "ByteReader.h"
 
 namespace sprocketDNS {
@@ -35,15 +35,17 @@ std::uint8_t ByteReader::ReadUInt8() {
 
 std::uint16_t ByteReader::ReadUInt16() {
     Need(2);
-    std::uint16_t value = (static_cast<std::uint16_t>(buffer_[position_])
-                          << 8) | buffer_[position_ + 1];
+    const auto value = static_cast<std::uint16_t>(
+        (buffer_[position_] << 8) | buffer_[position_ + 1]);
     position_ += 2;
     return value;
 }
 
 void ByteReader::Need(const std::size_t count) const {
     if (Remaining() < count) {
-        throw std::runtime_error("Packet truncated");
+        throw ByteReaderError("Packet truncated: need " +
+            std::to_string(count) + " byte(s), " +
+            std::to_string(Remaining()) + " remaining");
     }
 }
 

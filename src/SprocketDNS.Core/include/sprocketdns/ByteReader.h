@@ -19,25 +19,33 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifndef BYTESREADER_H_
-#define BYTESREADER_H_
+#ifndef BYTEREADER_H_
+#define BYTEREADER_H_
+#include <cstddef>
+#include <cstdint>
 #include <span>
+#include <stdexcept>
 
 namespace sprocketDNS {
+
+class ByteReaderError : public std::runtime_error {
+ public:
+    using std::runtime_error::runtime_error;
+};
 
 class ByteReader {
  public:
     explicit ByteReader(std::span<const std::uint8_t> buffer);
 
-    constexpr std::size_t GetPosition() const { return position_; }
-
-    constexpr std::size_t Remaining() const {
-        return buffer_.size() - position_;
-    }
+    std::size_t GetPosition() const { return position_; }
 
     std::uint8_t ReadUInt8();
 
     std::uint16_t ReadUInt16();
+
+    std::size_t Remaining() const {
+        return buffer_.size() - position_;
+    }
 
  private:
     std::span<const std::uint8_t> buffer_;
@@ -48,4 +56,4 @@ class ByteReader {
 
 }  // namespace sprocketDNS
 
-#endif  //  BYTESREADER_H_
+#endif  //  BYTEREADER_H_
