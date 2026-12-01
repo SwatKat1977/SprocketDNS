@@ -1,6 +1,8 @@
 add_library(SprocketDNS.Core STATIC
     src/ByteReader.cpp
+    src/ByteWriter.cpp
     src/DnsMessageDecoder.cpp
+    src/DnsMessageEncoder.cpp
     src/Logging.cpp
     src/StringUtils.cpp
     src/Zone.cpp

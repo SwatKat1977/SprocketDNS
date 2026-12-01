@@ -152,3 +152,57 @@ TEST_CASE("Read past end of buffer") {
                       Catch::Matchers::ContainsSubstring("Packet truncated"));
     CHECK(reader.GetPosition() == 1);
 }
+
+TEST_CASE("Remaining starts at the buffer size") {
+    std::array<std::uint8_t, 4> value = {0x01, 0x02, 0x03, 0x04};
+    ByteReader reader(value);
+
+    CHECK(reader.Remaining() == 4);
+}
+
+TEST_CASE("Remaining is zero for an empty buffer") {
+    std::array<std::uint8_t, 0> value = {};
+    ByteReader reader(value);
+
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("Remaining shrinks as bytes are read") {
+    std::array<std::uint8_t, 4> value = {0x01, 0x02, 0x03, 0x04};
+    ByteReader reader(value);
+
+    reader.ReadUInt8();
+    CHECK(reader.Remaining() == 3);
+
+    reader.ReadUInt16();
+    CHECK(reader.Remaining() == 1);
+
+    reader.ReadUInt8();
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("Remaining and position always add up to the buffer size") {
+    std::array<std::uint8_t, 3> value = {0x01, 0x02, 0x03};
+    ByteReader reader(value);
+
+    CHECK(reader.GetPosition() + reader.Remaining() == value.size());
+    reader.ReadUInt16();
+    CHECK(reader.GetPosition() + reader.Remaining() == value.size());
+    reader.ReadUInt8();
+    CHECK(reader.GetPosition() + reader.Remaining() == value.size());
+}
+
+TEST_CASE("Remaining is unchanged by a failed read") {
+    std::array<std::uint8_t, 1> value = {0x0B};
+    ByteReader reader(value);
+
+    CHECK_THROWS_AS(reader.ReadUInt16(), ByteReaderError);
+    CHECK(reader.Remaining() == 1);
+}
+
+TEST_CASE("Remaining only counts the window of a subspan") {
+    std::array<std::uint8_t, 4> value = {0xAA, 0x00, 0x07, 0xBB};
+    ByteReader reader(std::span<const std::uint8_t>(value).subspan(1, 2));
+
+    CHECK(reader.Remaining() == 2);
+}

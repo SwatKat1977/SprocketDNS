@@ -40,6 +40,12 @@
     <ClInclude Include="include\sprocketdns\DnsMessageDecoder.h">
       <Filter>includes</Filter>
     </ClInclude>
+    <ClInclude Include="include\sprocketdns\ByteWriter.h">
+      <Filter>includes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\sprocketdns\DnsMessageEncoder.h">
+      <Filter>includes</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Logging.cpp">
@@ -58,6 +64,12 @@
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\DnsMessageDecoder.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ByteWriter.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\DnsMessageEncoder.cpp">
       <Filter>src</Filter>
     </ClCompile>
   </ItemGroup>
