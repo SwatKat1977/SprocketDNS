@@ -409,3 +409,91 @@ TEST_CASE("An encoded question decodes back to the same question") {
     CHECK(questions[0].qClass == original.qClass);
     CHECK(reader.Remaining() == 0);
 }
+
+TEST_CASE("EncodeMessage output decodes back to the same message") {
+    DnsMessage original;
+    original.header.id = 0x1234;
+    original.header.recursionDesired = true;
+    original.header.questionCount = 5;      // deliberately wrong
+
+    DnsQuestion first;
+    first.qName = { "www", "example", "com" };
+    first.qType = qtype::A;
+    first.qClass = qclass::IN;
+
+    DnsQuestion second;
+    second.qName = { "example", "org" };
+    second.qType = qtype::AAAA;
+    second.qClass = qclass::IN;
+
+    original.questions = { first, second };
+
+    const auto bytes = EncodeMessage(original);
+
+    // 12 header bytes + 21 for the first question + 17 for the second.
+    CHECK(bytes.size() == 50);
+
+    const auto result = DecodeMessage(bytes);
+
+    REQUIRE(result.status == DecodeStatus::Ok);
+    CHECK(result.message.header.id == 0x1234);
+    CHECK(result.message.header.recursionDesired);
+
+    // The count comes from the vector, not from the header we passed in.
+    CHECK(result.message.header.questionCount == 2);
+
+    REQUIRE(result.message.questions.size() == 2);
+    CHECK(result.message.questions[0].qName == first.qName);
+    CHECK(result.message.questions[0].qType == qtype::A);
+    CHECK(result.message.questions[0].qClass == qclass::IN);
+    CHECK(result.message.questions[1].qName == second.qName);
+    CHECK(result.message.questions[1].qType == qtype::AAAA);
+    CHECK(result.message.questions[1].qClass == qclass::IN);
+
+    // The caller's message is left alone.
+    CHECK(original.header.questionCount == 5);
+}
+
+TEST_CASE("EncodeMessage with no questions writes just the header") {
+    const DnsMessage message;
+
+    const auto bytes = EncodeMessage(message);
+
+    CHECK(bytes.size() == DNS_MSG_HEADER_SIZE);
+
+    const auto result = DecodeMessage(bytes);
+    CHECK(result.status == DecodeStatus::Ok);
+    CHECK(result.message.header.questionCount == 0);
+    CHECK(result.message.questions.empty());
+}
+
+TEST_CASE("EncodeMessage enforces the 16-bit question count") {
+    DnsMessage message;
+
+    SECTION("65535 questions is accepted") {
+        message.questions.resize(65535);    // default (root name) questions
+
+        const auto bytes = EncodeMessage(message);
+        const auto result = DecodeMessage(bytes);
+
+        REQUIRE(result.status == DecodeStatus::Ok);
+        CHECK(result.message.header.questionCount == 65535);
+        CHECK(result.message.questions.size() == 65535);
+    }
+
+    SECTION("65536 questions is rejected") {
+        message.questions.resize(65536);
+
+        CHECK_THROWS_AS(EncodeMessage(message), DnsEncodeError);
+    }
+}
+
+TEST_CASE("EncodeMessage fails if a question cannot be encoded") {
+    DnsMessage message;
+    DnsQuestion bad;
+    bad.qName = { "www", "", "com" };         // empty label
+    message.questions = { bad };
+
+    CHECK_THROWS_AS(EncodeMessage(message), DnsEncodeError);
+}
+

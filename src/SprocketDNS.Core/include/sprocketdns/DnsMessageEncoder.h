@@ -36,7 +36,7 @@ public:
     using std::runtime_error::runtime_error;
 };
 
-std::vector<std::uint8_t> EncodeMessage(DnsMessage& msg);
+std::vector<std::uint8_t> EncodeMessage(const DnsMessage& msg);
 
 void EncodeName(ByteWriter& writer, const Labels& labels);
 

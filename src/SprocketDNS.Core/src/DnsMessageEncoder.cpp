@@ -21,7 +21,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
+#include <vector>
 #include "DnsMessageEncoder.h"
 #include "ByteWriter.h"
 #include "DnsMessage.h"
@@ -106,10 +108,22 @@ void EncodeHeader(ByteWriter& writer,
     writer.WriteUInt16(header.additionalCount);
 }
 
-std::vector<std::uint8_t> EncodeMessage(DnsMessage& msg) {
+std::vector<std::uint8_t> EncodeMessage(const DnsMessage& msg) {
+    if (msg.questions.size() > std::numeric_limits<std::uint16_t>::max()) {
+        throw DnsEncodeError("Too many questions");
+    }
+
+    // Use a copy of the header, so the caller's message is left alone.
+    DnsMessageHeader header = msg.header;
+    header.questionCount = static_cast<std::uint16_t>(msg.questions.size());
+
     ByteWriter writer;
 
-    EncodeHeader(writer, msg.header);
+    EncodeHeader(writer, header);
+
+    for (const auto& question : msg.questions) {
+        EncodeQuestion(writer, question);
+    }
 
     return writer.Release();
 }
