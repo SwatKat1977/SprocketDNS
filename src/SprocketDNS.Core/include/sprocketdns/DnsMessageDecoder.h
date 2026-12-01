@@ -23,12 +23,18 @@
 #define DNSMESSAGEDECODER_H_
 #include <cstdint>
 #include <span>
+#include <stdexcept>
 #include <vector>
 #include "ByteReader.h"
 #include "DnsMessage.h"
 #include "DnsMessageHeader.h"
 
 namespace sprocketDNS {
+
+class DnsDecodeError : public std::runtime_error {
+ public:
+    using std::runtime_error::runtime_error;
+};
 
 enum class DecodeStatus {
     Ok,
@@ -42,12 +48,19 @@ struct HeaderDecodeResult {
     DnsMessageHeader header;    // valid when Ok, and partly otherwise
 };
 
+struct DecodeResult {
+    DecodeStatus status = DecodeStatus::Drop;
+    DnsMessage message;   // header valid unless Drop; questions valid if Ok
+};
+
 using DnsQuestionsList = std::vector<DnsQuestion>;
 
-HeaderDecodeResult DecodeHeader(const std::span<const std::uint8_t> buffer);
+HeaderDecodeResult DecodeHeader(ByteReader& reader);
 
 DnsQuestionsList DecodeQuestionSection(ByteReader& reader,
-                                       const DnsMessageHeader& header);
+                                       const std::uint16_t questionCount);
+
+DecodeResult DecodeMessage(std::span<const std::uint8_t> buffer);
 
 }  // namespace sprocketDNS
 

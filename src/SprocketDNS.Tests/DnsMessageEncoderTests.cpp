@@ -1,0 +1,284 @@
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+#include <catch2/catch_amalgamated.hpp>
+#include "ByteReader.h"
+#include "ByteWriter.h"
+#include "DnsMessageDecoder.h"
+#include "DnsMessageEncoder.h"
+#include "DnsMessageHeader.h"
+
+using namespace sprocketDNS;
+
+namespace {
+
+std::vector<std::uint8_t> EncodeToBytes(const DnsMessageHeader& header) {
+    ByteWriter writer;
+    EncodeHeader(writer, header);
+    return writer.Release();
+}
+
+// Reads the 16-bit flags word (bytes 2-3) out of an encoded header.
+std::uint16_t FlagsOf(const DnsMessageHeader& header) {
+    const auto bytes = EncodeToBytes(header);
+    REQUIRE(bytes.size() == DNS_MSG_HEADER_SIZE);
+    return static_cast<std::uint16_t>((bytes[2] << 8) | bytes[3]);
+}
+
+// OpCode 1 (IQuery) is deprecated, so build it without naming the enumerator.
+constexpr OpCode kIQuery = static_cast<OpCode>(1);
+
+}  // namespace
+
+TEST_CASE("EncodeHeader writes exactly 12 bytes") {
+    ByteWriter writer;
+    EncodeHeader(writer, DnsMessageHeader{});
+    CHECK(writer.GetPosition() == DNS_MSG_HEADER_SIZE);
+}
+
+TEST_CASE("EncodeHeader of a default header is all zero") {
+    const auto bytes = EncodeToBytes(DnsMessageHeader{});
+    const std::vector<std::uint8_t> expected(DNS_MSG_HEADER_SIZE, 0);
+    CHECK(bytes == expected);
+}
+
+TEST_CASE("EncodeHeader writes the ID big-endian") {
+    DnsMessageHeader header;
+    header.id = 0x1234;
+
+    const auto bytes = EncodeToBytes(header);
+    CHECK(bytes[0] == 0x12);
+    CHECK(bytes[1] == 0x34);
+}
+
+TEST_CASE("EncodeHeader writes each count big-endian in order") {
+    DnsMessageHeader header;
+    header.questionCount = 0x0102;
+    header.answerCount = 0x0304;
+    header.authorityCount = 0x0506;
+    header.additionalCount = 0x0708;
+
+    const auto bytes = EncodeToBytes(header);
+    const std::vector<std::uint8_t> expectedCounts = {
+        0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
+    CHECK(std::vector<std::uint8_t>(bytes.begin() + 4, bytes.end()) ==
+          expectedCounts);
+}
+
+TEST_CASE("EncodeHeader writes maximum values for ID and counts") {
+    DnsMessageHeader header;
+    header.id = 0xFFFF;
+    header.questionCount = 0xFFFF;
+    header.answerCount = 0xFFFF;
+    header.authorityCount = 0xFFFF;
+    header.additionalCount = 0xFFFF;
+
+    const auto bytes = EncodeToBytes(header);
+    for (const auto byte : {bytes[0], bytes[1], bytes[4], bytes[5], bytes[6],
+                            bytes[7], bytes[8], bytes[9], bytes[10],
+                            bytes[11]}) {
+        CHECK(byte == 0xFF);
+    }
+    // The flags are still clear.
+    CHECK(bytes[2] == 0x00);
+    CHECK(bytes[3] == 0x00);
+}
+
+TEST_CASE("EncodeHeader sets each flag bit on its own") {
+    SECTION("QR") {
+        DnsMessageHeader header;
+        header.isResponse = true;
+        CHECK(FlagsOf(header) == 0x8000);
+    }
+    SECTION("AA") {
+        DnsMessageHeader header;
+        header.isAuthoritativeAnswer = true;
+        CHECK(FlagsOf(header) == 0x0400);
+    }
+    SECTION("TC") {
+        DnsMessageHeader header;
+        header.isTruncated = true;
+        CHECK(FlagsOf(header) == 0x0200);
+    }
+    SECTION("RD") {
+        DnsMessageHeader header;
+        header.recursionDesired = true;
+        CHECK(FlagsOf(header) == 0x0100);
+    }
+    SECTION("RA") {
+        DnsMessageHeader header;
+        header.isRecursionAvailable = true;
+        CHECK(FlagsOf(header) == 0x0080);
+    }
+    SECTION("AD") {
+        DnsMessageHeader header;
+        header.authenticData = true;
+        CHECK(FlagsOf(header) == 0x0020);
+    }
+    SECTION("CD") {
+        DnsMessageHeader header;
+        header.checkingDisabled = true;
+        CHECK(FlagsOf(header) == 0x0010);
+    }
+}
+
+TEST_CASE("EncodeHeader places the opcode in bits 11-14") {
+    DnsMessageHeader header;
+
+    header.opCode = OpCode::Query;
+    CHECK(FlagsOf(header) == 0x0000);
+
+    header.opCode = kIQuery;
+    CHECK(FlagsOf(header) == 0x0800);
+
+    header.opCode = OpCode::Status;
+    CHECK(FlagsOf(header) == 0x1000);
+
+    header.opCode = OpCode::Notify;
+    CHECK(FlagsOf(header) == 0x2000);
+
+    header.opCode = OpCode::Update;
+    CHECK(FlagsOf(header) == 0x2800);
+
+    header.opCode = OpCode::Dso;
+    CHECK(FlagsOf(header) == 0x3000);
+}
+
+TEST_CASE("EncodeHeader places the response code in the low 4 bits") {
+    DnsMessageHeader header;
+    for (std::uint8_t code = 0;
+         code <= static_cast<std::uint8_t>(ResponseCode::DsoTypeNotImplemented);
+         ++code) {
+        header.responseCode = static_cast<ResponseCode>(code);
+        CHECK(FlagsOf(header) == code);
+    }
+}
+
+TEST_CASE("EncodeHeader combines every field into the flags word") {
+    DnsMessageHeader header;
+    header.isResponse = true;
+    header.opCode = OpCode::Dso;
+    header.isAuthoritativeAnswer = true;
+    header.isTruncated = true;
+    header.recursionDesired = true;
+    header.isRecursionAvailable = true;
+    header.authenticData = true;
+    header.checkingDisabled = true;
+    header.responseCode = ResponseCode::DsoTypeNotImplemented;
+
+    // QR, Opcode 6, AA, TC, RD, RA, AD, CD, RCODE 11. The Z bit stays clear.
+    CHECK(FlagsOf(header) == 0xB7BB);
+}
+
+TEST_CASE("EncodeHeader never sets the reserved Z bit") {
+    DnsMessageHeader header;
+    header.isResponse = true;
+    header.isAuthoritativeAnswer = true;
+    header.isTruncated = true;
+    header.recursionDesired = true;
+    header.isRecursionAvailable = true;
+    header.authenticData = true;
+    header.checkingDisabled = true;
+
+    CHECK((FlagsOf(header) & 0x0040) == 0);
+}
+
+TEST_CASE("EncodeHeader appends after bytes already written") {
+    ByteWriter writer;
+    writer.WriteUInt8(0xEE);
+
+    DnsMessageHeader header;
+    header.id = 0xABCD;
+    EncodeHeader(writer, header);
+
+    REQUIRE(writer.GetPosition() == 1 + DNS_MSG_HEADER_SIZE);
+    const auto data = writer.Data();
+    CHECK(data[0] == 0xEE);
+    CHECK(data[1] == 0xAB);
+    CHECK(data[2] == 0xCD);
+}
+
+TEST_CASE("EncodeHeader output decodes back to the same header") {
+    DnsMessageHeader header;
+    header.id = 0xBEEF;
+    header.isResponse = true;
+    header.opCode = OpCode::Status;
+    header.isAuthoritativeAnswer = true;
+    header.isTruncated = true;
+    header.recursionDesired = true;
+    header.isRecursionAvailable = true;
+    header.authenticData = true;
+    header.checkingDisabled = true;
+    header.responseCode = ResponseCode::NxDomain;
+    header.questionCount = 1;
+    header.answerCount = 2;
+    header.authorityCount = 3;
+    header.additionalCount = 4;
+
+    ByteWriter writer;
+    EncodeHeader(writer, header);
+
+    ByteReader reader(writer.Data());
+    const auto result = DecodeHeader(reader);
+
+    REQUIRE(result.status == DecodeStatus::Ok);
+    CHECK(result.header.id == header.id);
+    CHECK(result.header.isResponse == header.isResponse);
+    CHECK(result.header.opCode == header.opCode);
+    CHECK(result.header.isAuthoritativeAnswer == header.isAuthoritativeAnswer);
+    CHECK(result.header.isTruncated == header.isTruncated);
+    CHECK(result.header.recursionDesired == header.recursionDesired);
+    CHECK(result.header.isRecursionAvailable == header.isRecursionAvailable);
+    CHECK(result.header.authenticData == header.authenticData);
+    CHECK(result.header.checkingDisabled == header.checkingDisabled);
+    CHECK(result.header.responseCode == header.responseCode);
+    CHECK(result.header.questionCount == header.questionCount);
+    CHECK(result.header.answerCount == header.answerCount);
+    CHECK(result.header.authorityCount == header.authorityCount);
+    CHECK(result.header.additionalCount == header.additionalCount);
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("EncodeHeader round-trips every combination of the flag bits") {
+    // 7 boolean flags: QR, AA, TC, RD, RA, AD, CD.
+    for (unsigned combo = 0; combo < 128; ++combo) {
+        DnsMessageHeader header;
+        header.id = static_cast<std::uint16_t>(combo);
+        header.isResponse = (combo & 0x01) != 0;
+        header.isAuthoritativeAnswer = (combo & 0x02) != 0;
+        header.isTruncated = (combo & 0x04) != 0;
+        header.recursionDesired = (combo & 0x08) != 0;
+        header.isRecursionAvailable = (combo & 0x10) != 0;
+        header.authenticData = (combo & 0x20) != 0;
+        header.checkingDisabled = (combo & 0x40) != 0;
+
+        ByteWriter writer;
+        EncodeHeader(writer, header);
+        ByteReader reader(writer.Data());
+        const auto result = DecodeHeader(reader);
+
+        REQUIRE(result.status == DecodeStatus::Ok);
+        CHECK(result.header.isResponse == header.isResponse);
+        CHECK(result.header.isAuthoritativeAnswer ==
+              header.isAuthoritativeAnswer);
+        CHECK(result.header.isTruncated == header.isTruncated);
+        CHECK(result.header.recursionDesired == header.recursionDesired);
+        CHECK(result.header.isRecursionAvailable ==
+              header.isRecursionAvailable);
+        CHECK(result.header.authenticData == header.authenticData);
+        CHECK(result.header.checkingDisabled == header.checkingDisabled);
+    }
+}
+
+TEST_CASE("Decoding then encoding a header reproduces the original bytes") {
+    // ID 0x1234, QR|AA|RD|RA, opcode Status, rcode Refused, counts 1/2/3/4.
+    const std::vector<std::uint8_t> original = {
+        0x12, 0x34, 0x95, 0x85, 0x00, 0x01,
+        0x00, 0x02, 0x00, 0x03, 0x00, 0x04};
+
+    ByteReader reader(original);
+    const auto result = DecodeHeader(reader);
+    REQUIRE(result.status == DecodeStatus::Ok);
+
+    CHECK(EncodeToBytes(result.header) == original);
+}

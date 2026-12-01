@@ -33,10 +33,9 @@
 
 namespace sprocketDNS {
 
-constexpr uint8_t MAX_QUESTION_LABEL_LENGTH = 63;
-constexpr std::size_t MAX_QUESTION_NAME_LENGTH = 255;
-
 namespace {
+
+constexpr std::size_t MAX_QUESTION_NAME_LENGTH = 255;
 
 [[nodiscard]] constexpr std::optional<OpCode> ToOpCode(
     std::uint8_t v) noexcept {
@@ -64,13 +63,21 @@ std::string ReadQuestionNameLabel(ByteReader& reader) {
         return "";
     }
 
-    if (length > MAX_QUESTION_LABEL_LENGTH) {
-        throw std::runtime_error("Invalid label length");
+    // After these checks the length is 1–63, which is the DNS label limit.
+    const auto labelType = length & 0xC0;
+
+    if (labelType == 0xC0) {
+        throw DnsDecodeError("Compressed names are not supported in questions");
+    }
+
+    if (labelType != 0) {
+        // 0x40 and 0x80: reserved label types
+        throw DnsDecodeError("Reserved label type");
     }
 
     std::string label;
 
-    for (uint8_t index = 0; index < length; ++index) {
+    for (std::uint8_t index = 0; index < length; ++index) {
         label.push_back(static_cast<char>(reader.ReadUInt8()));
     }
 
@@ -93,7 +100,7 @@ std::vector<std::string> ReadQuestionName(ByteReader& reader) {
         // A label costs its characters plus one length byte
         std::size_t labelLength = label.size() + 1;
         if ((labelLength + runningTotal) > MAX_QUESTION_NAME_LENGTH) {
-            throw std::runtime_error("Name is longer than 255 bytes");
+            throw DnsDecodeError("Name is longer than 255 bytes");
         }
 
         labels.push_back(std::move(label));
@@ -115,17 +122,16 @@ DnsQuestion ReadQuestion(ByteReader& reader) {
 
 }  // namespace
 
-HeaderDecodeResult DecodeHeader(const std::span<const std::uint8_t> buffer) {
+HeaderDecodeResult DecodeHeader(ByteReader& reader) {
     // Result status starts as Drop
     HeaderDecodeResult result;
 
     // Check if the buffer is too short to be a DNS message.
     // The reads below total DNS_MSG_HEADER_SIZE bytes, so none can throw.
-    if (buffer.size() < DNS_MSG_HEADER_SIZE) {
+    if (reader.Remaining() < DNS_MSG_HEADER_SIZE) {
         return result;
     }
 
-    ByteReader reader(buffer);
     DnsMessageHeader& header = result.header;
 
     header.id = reader.ReadUInt16();
@@ -166,15 +172,40 @@ HeaderDecodeResult DecodeHeader(const std::span<const std::uint8_t> buffer) {
 }
 
 DnsQuestionsList DecodeQuestionSection(ByteReader& reader,
-                                       const DnsMessageHeader& header) {
+                                       const std::uint16_t questionCount) {
     DnsQuestionsList questions;
 
-    for (std::size_t count = 0; count < header.questionCount; ++count) {
+    for (std::size_t count = 0; count < questionCount; ++count) {
         DnsQuestion question = ReadQuestion(reader);
         questions.push_back(std::move(question));
     }
 
     return questions;
+}
+
+DecodeResult DecodeMessage(std::span<const std::uint8_t> buffer) {
+    ByteReader reader(buffer);
+    DecodeResult result;
+
+    const auto headerResult = DecodeHeader(reader);
+    result.status = headerResult.status;
+    result.message.header = headerResult.header;
+    if (headerResult.status != DecodeStatus::Ok) {
+        return result;
+    }
+
+    try {
+        result.message.questions = DecodeQuestionSection(
+            reader, result.message.header.questionCount);
+    }
+    catch (const DnsDecodeError&) {
+        result.status = DecodeStatus::FormErr;
+    }
+    catch (const ByteReaderError&) {
+        result.status = DecodeStatus::FormErr;
+    }
+
+    return result;
 }
 
 }  // namespace sprocketDNS

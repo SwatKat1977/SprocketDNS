@@ -58,13 +58,13 @@ inline constexpr std::uint16_t ANY = 255;
 using Labels = std::vector<std::string>;
 
 /*
-+-------------------- - +
-| QNAME | variable length
-+ -------------------- - +
-| QTYPE | 2 bytes
-+ -------------------- - +
-| QCLASS | 2 bytes
-+ -------------------- - +
++-------------------------+
+| QNAME (variable length) |
++-------------------------+
+| QTYPE (2 bytes)         |
++-------------------------+
+| QCLASS (2 bytes)        |
++-------------------------+
 
 QNAME
 A domain name is stored as a sequence of labels, each one preceded by a length
