@@ -19,10 +19,14 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 #include "DnsMessageDecoder.h"
 #include "DnsMessageHeader.h"
 #include "ByteReader.h"
@@ -50,58 +54,6 @@ namespace {
         return static_cast<ResponseCode>(v);
     }
     return std::nullopt;   // 12–15 unassigned
-}
-
-}  // namespace
-
-HeaderDecodeResult DecodeHeader(const std::span<const std::uint8_t> buffer) {
-    // Result status starts as Drop
-    HeaderDecodeResult result;
-
-    // Check if the buffer is too short to be a DNS message.
-    // The reads below total DNS_MSG_HEADER_SIZE bytes, so none can throw.
-    if (buffer.size() < DNS_MSG_HEADER_SIZE) {
-        return result;
-    }
-
-    ByteReader reader(buffer);
-    DnsMessageHeader& header = result.header;
-
-    header.id = reader.ReadUInt16();
-
-    const auto flags = reader.ReadUInt16();
-    header.isResponse = (flags & 0x8000) != 0;
-
-    auto opCode = ToOpCode(static_cast<std::uint8_t>((flags >> 11) & 0x0F));
-
-    header.isAuthoritativeAnswer = (flags & 0x0400) != 0;
-    header.isTruncated = (flags & 0x0200) != 0;
-    header.recursionDesired = (flags & 0x0100) != 0;
-    header.isRecursionAvailable = (flags & 0x0080) != 0;
-    header.authenticData = (flags & 0x0020) != 0;
-    header.checkingDisabled = (flags & 0x0010) != 0;
-
-    auto responseCode = ToResponseCode(static_cast<std::uint8_t>(
-        flags & 0x000F));
-    if (!responseCode) {
-        result.status = DecodeStatus::FormErr;
-        return result;
-    }
-    header.responseCode = *responseCode;
-
-    if (!opCode) {
-        result.status = DecodeStatus::NotImp;
-        return result;
-    }
-    header.opCode = *opCode;
-
-    header.questionCount = reader.ReadUInt16();
-    header.answerCount = reader.ReadUInt16();
-    header.authorityCount = reader.ReadUInt16();
-    header.additionalCount = reader.ReadUInt16();
-
-    result.status = DecodeStatus::Ok;
-    return result;
 }
 
 std::string ReadQuestionNameLabel(ByteReader& reader) {
@@ -161,14 +113,61 @@ DnsQuestion ReadQuestion(ByteReader& reader) {
     return question;
 }
 
+}  // namespace
+
+HeaderDecodeResult DecodeHeader(const std::span<const std::uint8_t> buffer) {
+    // Result status starts as Drop
+    HeaderDecodeResult result;
+
+    // Check if the buffer is too short to be a DNS message.
+    // The reads below total DNS_MSG_HEADER_SIZE bytes, so none can throw.
+    if (buffer.size() < DNS_MSG_HEADER_SIZE) {
+        return result;
+    }
+
+    ByteReader reader(buffer);
+    DnsMessageHeader& header = result.header;
+
+    header.id = reader.ReadUInt16();
+
+    const auto flags = reader.ReadUInt16();
+    header.isResponse = (flags & 0x8000) != 0;
+
+    auto opCode = ToOpCode(static_cast<std::uint8_t>((flags >> 11) & 0x0F));
+
+    header.isAuthoritativeAnswer = (flags & 0x0400) != 0;
+    header.isTruncated = (flags & 0x0200) != 0;
+    header.recursionDesired = (flags & 0x0100) != 0;
+    header.isRecursionAvailable = (flags & 0x0080) != 0;
+    header.authenticData = (flags & 0x0020) != 0;
+    header.checkingDisabled = (flags & 0x0010) != 0;
+
+    auto responseCode = ToResponseCode(static_cast<std::uint8_t>(
+        flags & 0x000F));
+    if (!responseCode) {
+        result.status = DecodeStatus::FormErr;
+        return result;
+    }
+    header.responseCode = *responseCode;
+
+    if (!opCode) {
+        result.status = DecodeStatus::NotImp;
+        return result;
+    }
+    header.opCode = *opCode;
+
+    header.questionCount = reader.ReadUInt16();
+    header.answerCount = reader.ReadUInt16();
+    header.authorityCount = reader.ReadUInt16();
+    header.additionalCount = reader.ReadUInt16();
+
+    result.status = DecodeStatus::Ok;
+    return result;
+}
+
 DnsQuestionsList DecodeQuestionSection(ByteReader& reader,
                                        const DnsMessageHeader& header) {
     DnsQuestionsList questions;
-
-    // If no questions then just return an empty questions list.
-    if (header.questionCount == 0) {
-        return {};
-    }
 
     for (std::size_t count = 0; count < header.questionCount; ++count) {
         DnsQuestion question = ReadQuestion(reader);

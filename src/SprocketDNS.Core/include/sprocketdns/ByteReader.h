@@ -43,15 +43,15 @@ class ByteReader {
 
     std::uint16_t ReadUInt16();
 
+    std::size_t Remaining() const {
+        return buffer_.size() - position_;
+    }
+
  private:
     std::span<const std::uint8_t> buffer_;
     std::size_t position_ = 0;
 
     void Need(const std::size_t count) const;
-
-    std::size_t Remaining() const {
-        return buffer_.size() - position_;
-    }
 };
 
 }  // namespace sprocketDNS

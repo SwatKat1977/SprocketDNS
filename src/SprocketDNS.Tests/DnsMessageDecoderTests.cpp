@@ -42,6 +42,32 @@ HeaderBytes MakeHeader(std::uint16_t id, std::uint16_t flags,
     return bytes;
 }
 
+DnsMessageHeader HeaderWithQuestions(std::uint16_t count) {
+    DnsMessageHeader header;
+    header.questionCount = count;
+    return header;
+}
+
+// Appends QTYPE and QCLASS, big-endian.
+void AppendTypeAndClass(std::vector<std::uint8_t>& bytes,
+    std::uint16_t type, std::uint16_t qclass) {
+    bytes.push_back(static_cast<std::uint8_t>(type >> 8));
+    bytes.push_back(static_cast<std::uint8_t>(type & 0xFF));
+    bytes.push_back(static_cast<std::uint8_t>(qclass >> 8));
+    bytes.push_back(static_cast<std::uint8_t>(qclass & 0xFF));
+}
+
+// Appends a name made of labels of the given sizes (all 'a'), then the
+// terminating 0. For testing the length limits without typing long arrays.
+void AppendName(std::vector<std::uint8_t>& bytes,
+    const std::vector<std::size_t>& labelSizes) {
+    for (const auto size : labelSizes) {
+        bytes.push_back(static_cast<std::uint8_t>(size));
+        bytes.insert(bytes.end(), size, 'a');
+    }
+    bytes.push_back(0);
+}
+
 }  // namespace
 
 TEST_CASE("DecodeHeader decodes a standard query") {
@@ -295,4 +321,84 @@ TEST_CASE("DecodeHeader ignores bytes after the header") {
     CHECK(result.status == DecodeStatus::Ok);
     CHECK(result.header.id == 7);
     CHECK(result.header.questionCount == 1);
+}
+
+TEST_CASE("DecodeQuestionSection reads one question") {
+    // www.example.com, type A (1), class IN (1)
+    const std::vector<std::uint8_t> bytes = {
+        3, 'w', 'w', 'w',
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm',
+        0,
+        0x00, 0x01,
+        0x00, 0x01 };
+    ByteReader reader(bytes);
+
+    const auto questions = DecodeQuestionSection(reader, HeaderWithQuestions(1));
+
+    REQUIRE(questions.size() == 1);
+    // The extra brackets are needed: a macro splits its arguments at commas.
+    CHECK(questions[0].qName == (Labels{ "www", "example", "com" }));
+    CHECK(questions[0].qType == qtype::A);
+    CHECK(questions[0].qClass == qclass::IN);
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("DecodeQuestionSection with a count of zero returns an empty list") {
+    const std::vector<std::uint8_t> bytes;
+    ByteReader reader(bytes);
+
+    const auto questions = DecodeQuestionSection(reader, HeaderWithQuestions(0));
+
+    CHECK(questions.empty());
+}
+
+TEST_CASE("DecodeQuestionSection carries an unknown type and class through") {
+    // type 99 and class 2 aren't in our constants.
+    const std::vector<std::uint8_t> bytes = {
+        1, 'a', 0,
+        0x00, 0x63,
+        0x00, 0x02 };
+    ByteReader reader(bytes);
+
+    const auto questions = DecodeQuestionSection(reader, HeaderWithQuestions(1));
+
+    REQUIRE(questions.size() == 1);
+    CHECK(questions[0].qType == 99);
+    CHECK(questions[0].qClass == 2);
+}
+
+TEST_CASE("DecodeQuestionSection rejects a label longer than 63") {
+    std::vector<std::uint8_t> bytes;
+    AppendName(bytes, { 64 });
+    AppendTypeAndClass(bytes, 1, 1);
+    ByteReader reader(bytes);
+
+    CHECK_THROWS_AS(DecodeQuestionSection(reader, HeaderWithQuestions(1)),
+        std::runtime_error);
+}
+
+TEST_CASE("DecodeQuestionSection enforces the 255 byte name limit") {
+    SECTION("exactly 255 bytes is accepted") {
+        std::vector<std::uint8_t> bytes;
+        AppendName(bytes, { 63, 63, 63, 61 });
+        AppendTypeAndClass(bytes, 1, 1);
+        ByteReader reader(bytes);
+
+        const auto questions =
+            DecodeQuestionSection(reader, HeaderWithQuestions(1));
+        REQUIRE(questions.size() == 1);
+        CHECK(questions[0].qName.size() == 4);
+    }
+
+    SECTION("256 bytes is rejected") {
+        std::vector<std::uint8_t> bytes;
+        AppendName(bytes, { 63, 63, 63, 62 });
+        AppendTypeAndClass(bytes, 1, 1);
+        ByteReader reader(bytes);
+
+        CHECK_THROWS_AS(
+            DecodeQuestionSection(reader, HeaderWithQuestions(1)),
+            std::runtime_error);
+    }
 }

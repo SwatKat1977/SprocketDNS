@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <span>
 #include <vector>
+#include "ByteReader.h"
 #include "DnsMessage.h"
 #include "DnsMessageHeader.h"
 
@@ -44,6 +45,9 @@ struct HeaderDecodeResult {
 using DnsQuestionsList = std::vector<DnsQuestion>;
 
 HeaderDecodeResult DecodeHeader(const std::span<const std::uint8_t> buffer);
+
+DnsQuestionsList DecodeQuestionSection(ByteReader& reader,
+                                       const DnsMessageHeader& header);
 
 }  // namespace sprocketDNS
 
