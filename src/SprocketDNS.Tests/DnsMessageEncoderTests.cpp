@@ -595,3 +595,34 @@ TEST_CASE("EncodeRecord rejects record types it cannot encode yet") {
         CHECK_THROWS_AS(EncodeRecord(writer, record), DnsEncodeError);
     }
 }
+
+TEST_CASE("EncodeMessage writes answer records after the questions") {
+    DnsMessage message;
+
+    DnsQuestion question;
+    question.qName = { "www", "example", "com" };
+    question.qType = qtype::A;
+    question.qClass = qclass::IN;
+    message.questions = { question };
+
+    DnsRecord answer;
+    answer.name = "www.example.com";
+    answer.type = ZoneRecordType::A;
+    answer.rrClass = qclass::IN;
+    answer.ttl = 300;
+    answer.data = ARData{ { 192, 0, 2, 1 } };
+    message.answers = { answer };
+
+    const auto bytes = EncodeMessage(message);
+
+    // Header (12) + question (21) + answer (31)
+    CHECK(bytes.size() == 64);
+
+    // The header says one question and one answer.
+    CHECK(bytes[5] == 1);       // question count, low byte
+    CHECK(bytes[7] == 1);       // answer count, low byte
+
+    // The record is the last 31 bytes, ending with the address.
+    CHECK(bytes[bytes.size() - 4] == 192);
+    CHECK(bytes[bytes.size() - 1] == 1);
+}
