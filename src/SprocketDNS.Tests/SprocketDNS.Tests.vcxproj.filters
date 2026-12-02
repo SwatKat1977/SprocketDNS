@@ -13,6 +13,9 @@
     <ClCompile Include="ZoneFileParserTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ZoneStoreTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\3rdParty\catch2\catch_amalgamated.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

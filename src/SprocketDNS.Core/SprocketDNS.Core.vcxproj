@@ -162,6 +162,7 @@
     <ClInclude Include="src\StringUtils.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="include\sprocketdns\ZoneStore.h" />
     <ClCompile Include="src\ByteReader.cpp" />
     <ClCompile Include="src\ByteWriter.cpp" />
     <ClCompile Include="src\DnsMessageDecoder.cpp" />
@@ -170,6 +171,7 @@
     <ClCompile Include="src\StringUtils.cpp" />
     <ClCompile Include="src\Zone.cpp" />
     <ClCompile Include="src\ZoneParser.cpp" />
+    <ClCompile Include="src\ZoneStore.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

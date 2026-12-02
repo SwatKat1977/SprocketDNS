@@ -150,6 +150,7 @@
     <ClCompile Include="DnsMessageEncoderTests.cpp" />
     <ClCompile Include="VersionTests.cpp" />
     <ClCompile Include="ZoneFileParserTests.cpp" />
+    <ClCompile Include="ZoneStoreTests.cpp" />
     <ClCompile Include="ZoneTests.cpp" />
   </ItemGroup>
   <ItemGroup>
