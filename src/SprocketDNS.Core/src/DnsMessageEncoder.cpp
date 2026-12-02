@@ -24,8 +24,10 @@
 #include <limits>
 #include <span>
 #include <string>
+#include <variant>
 #include <vector>
 #include "DnsMessageEncoder.h"
+#include "DNSName.h"
 #include "ByteWriter.h"
 #include "DnsMessage.h"
 #include "DnsMessageHeader.h"
@@ -39,6 +41,16 @@ std::uint16_t CountToUInt16(std::size_t count, const char* what) {
         throw DnsEncodeError(std::string("Too many ") + what);
     }
     return static_cast<std::uint16_t>(count);
+}
+
+template <typename T>
+const T& RequireData(const DnsRecord& record, const char* typeName) {
+    const T* data = std::get_if<T>(&record.data);
+    if (data == nullptr) {
+        throw DnsEncodeError(std::string(typeName) +
+            " record holds the wrong kind of data");
+    }
+    return *data;
 }
 
 }   // namespace
@@ -120,6 +132,64 @@ void EncodeHeader(ByteWriter& writer,
     writer.WriteUInt16(header.additionalCount);
 }
 
+// Turns a dotted name such as "www.example.com" into labels.
+Labels ToLabels(const std::string& name) {
+    Labels labels;
+    for (const auto& piece : DnsName::Labels(name)) {
+        labels.emplace_back(piece);     // copies the view into a std::string
+    }
+    return labels;
+}
+
+/*
+03 77 77 77  07 65 78 61 6D 70 6C 65  03 63 6F 6D  00
+00 01          TYPE A
+00 01          CLASS IN
+00 00 01 2C    TTL 300
+00 04          RDLENGTH
+C0 00 02 01    192.0.2.1
+*/
+
+void EncodeRData(ByteWriter& writer, const ARData& data) {
+    writer.WriteBytes(data.address);
+}
+
+void EncodeRData(ByteWriter& writer, const AaaaRData& data) {
+}
+
+void EncodeRecord(ByteWriter& writer, const DnsRecord& record) {
+    // Encode the NAME field, which is the owner name of the record. This is
+    // done using the same label format as a question.
+    EncodeName(writer, ToLabels(record.name));
+
+    writer.WriteUInt16(static_cast<std::uint16_t>(record.type));
+    writer.WriteUInt16(record.rrClass);
+    writer.WriteUInt32(record.ttl);
+
+    // PLACEHOLDER: Write RDLENGTH field.
+    writer.WriteUInt16(100);
+
+    switch (record.type) {
+    case ZoneRecordType::A:
+        EncodeRData(writer, RequireData<ARData>(record, "A"));
+        break;
+
+    case ZoneRecordType::NS:
+    case ZoneRecordType::CNAME:
+    case ZoneRecordType::SOA:
+    case ZoneRecordType::PTR:
+    case ZoneRecordType::TXT:
+        throw DnsEncodeError("Unsupported record type");
+
+    case ZoneRecordType::AAAA:
+        EncodeRData(writer, RequireData<AaaaRData>(record, "AAAA"));
+        break;
+
+    default:
+        throw DnsEncodeError("Unsupported record type");
+    }
+}
+
 std::vector<std::uint8_t> EncodeMessage(const DnsMessage& msg) {
     // Use a copy of the header, so the caller's message is left alone.
     DnsMessageHeader header = msg.header;
@@ -136,6 +206,11 @@ std::vector<std::uint8_t> EncodeMessage(const DnsMessage& msg) {
 
     for (const auto& question : msg.questions) {
         EncodeQuestion(writer, question);
+    }
+
+
+    for (const auto& answer : msg.answers) {
+        EncodeRecord(writer, answer);
     }
 
     return writer.Release();
