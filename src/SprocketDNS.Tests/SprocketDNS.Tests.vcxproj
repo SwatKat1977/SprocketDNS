@@ -148,6 +148,7 @@
     <ClCompile Include="ByteWriterTests.cpp" />
     <ClCompile Include="DnsMessageDecoderTests.cpp" />
     <ClCompile Include="DnsMessageEncoderTests.cpp" />
+    <ClCompile Include="VersionTests.cpp" />
     <ClCompile Include="ZoneFileParserTests.cpp" />
     <ClCompile Include="ZoneTests.cpp" />
   </ItemGroup>

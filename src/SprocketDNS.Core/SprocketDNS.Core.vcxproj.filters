@@ -46,6 +46,9 @@
     <ClInclude Include="include\sprocketdns\DnsMessageEncoder.h">
       <Filter>includes</Filter>
     </ClInclude>
+    <ClInclude Include="include\sprocketdns\SprocketDNSVersion.h">
+      <Filter>includes</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Logging.cpp">
