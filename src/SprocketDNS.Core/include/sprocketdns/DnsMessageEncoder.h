@@ -32,7 +32,7 @@ namespace sprocketDNS {
 
 
 class DnsEncodeError : public std::runtime_error {
-public:
+ public:
     using std::runtime_error::runtime_error;
 };
 

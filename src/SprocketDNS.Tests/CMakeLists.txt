@@ -12,6 +12,7 @@ add_executable(SprocketDNS.Tests
     ByteWriterTests.cpp
     DnsMessageDecoderTests.cpp
     DnsMessageEncoderTests.cpp
+    VersionTests.cpp
     ZoneFileParserTests.cpp
     ZoneTests.cpp)
 

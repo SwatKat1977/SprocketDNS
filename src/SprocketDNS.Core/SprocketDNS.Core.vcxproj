@@ -153,6 +153,7 @@
     <ClInclude Include="include\sprocketdns\DnsMessageHeader.h" />
     <ClInclude Include="include\sprocketdns\DNSName.h" />
     <ClInclude Include="include\sprocketdns\Logging.h" />
+    <ClInclude Include="include\sprocketdns\SprocketDNSVersion.h" />
     <ClInclude Include="include\sprocketdns\Zone.h" />
     <ClInclude Include="include\sprocketdns\ZoneParser.h" />
     <ClInclude Include="include\sprocketdns\ZoneRecordType.h" />

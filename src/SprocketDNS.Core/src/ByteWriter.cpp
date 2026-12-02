@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <span>
 #include <utility>
+#include <vector>
 #include "ByteWriter.h"
 
 namespace sprocketDNS {
