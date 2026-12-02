@@ -25,6 +25,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "DnsMessage.h"
 #include "DnsMessageDecoder.h"
 #include "DnsMessageHeader.h"
 #include "ByteReader.h"
@@ -81,7 +82,7 @@ std::string ReadQuestionNameLabel(ByteReader& reader) {
     return label;
 }
 
-std::vector<std::string> ReadQuestionName(ByteReader& reader) {
+std::vector<std::string> ReadNameLabels(ByteReader& reader) {
     std::vector<std::string> labels;
 
     // Start runningTotal at 1 as the labels 0 byte terminator needs to be
@@ -110,11 +111,24 @@ std::vector<std::string> ReadQuestionName(ByteReader& reader) {
 
 DnsQuestion ReadQuestion(ByteReader& reader) {
     DnsQuestion question;
-    question.qName = ReadQuestionName(reader);
+    question.qName = ReadNameLabels(reader);
     question.qType = reader.ReadUInt16();
     question.qClass = reader.ReadUInt16();
 
     return question;
+}
+
+// Joins labels into a dotted name: {"www", "example", "com"} -> 
+// "www.example.com".
+std::string NameAsLabelsToDottedName(const Labels& labels) {
+    std::string name;
+    for (const auto& label : labels) {
+        if (!name.empty()) {
+            name += '.';
+        }
+        name += label;
+    }
+    return name;
 }
 
 }  // namespace
@@ -166,6 +180,57 @@ HeaderDecodeResult DecodeHeader(ByteReader& reader) {
 
     result.status = DecodeStatus::Ok;
     return result;
+}
+
+const DnsRecord DecodeRecord(ByteReader& reader) {
+    DnsRecord record;
+
+    // Decode the NAME field, which is the owner name of the record. This is
+    // done using the same label format as a question.
+    auto recordNameLabels = ReadNameLabels(reader);
+    record.name = NameAsLabelsToDottedName(recordNameLabels);
+
+    // Read the TYPE field, which is the record type. This is a 16-bit
+    // unsigned integer.
+    record.type = static_cast<ZoneRecordType>(reader.ReadUInt16());
+
+    // Read the CLASS field, which is the record class. This is a 16-bit.
+    record.rrClass = reader.ReadUInt16();
+
+    // Write the TTL field, which is the time to live of the record. This is a
+    // 32-bit unsigned integer.
+    writer.WriteUInt32(record.ttl);
+
+    ByteWriter rdata;
+
+    switch (record.type) {
+    case ZoneRecordType::A:
+        EncodeRData(rdata, RequireData<ARData>(record, "A"));
+        break;
+
+    case ZoneRecordType::NS:
+    case ZoneRecordType::CNAME:
+    case ZoneRecordType::SOA:
+    case ZoneRecordType::PTR:
+    case ZoneRecordType::TXT:
+        throw DnsEncodeError("Unsupported record type");
+
+    case ZoneRecordType::AAAA:
+        EncodeRData(rdata, RequireData<AaaaRData>(record, "AAAA"));
+        break;
+
+    default:
+        throw DnsEncodeError("Unsupported record type");
+    }
+
+    // Write the RDLENGTH field, which is the length of the RDATA field in
+    // bytes.
+    writer.WriteUInt16(CountToUInt16(rdata.GetPosition(),
+        "bytes of record data"));
+
+    //  Write the RDATA field, which is the record's data. Its layout depends
+    // on the TYPE.
+    writer.WriteBytes(rdata.Data());
 }
 
 DnsQuestionsList DecodeQuestionSection(ByteReader& reader,
