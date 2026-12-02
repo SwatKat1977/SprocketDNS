@@ -515,3 +515,83 @@ TEST_CASE("EncodeMessage enforces the 16-bit count for every section") {
         CHECK_THROWS_AS(EncodeMessage(message), DnsEncodeError);
     }
 }
+
+TEST_CASE("EncodeRecord writes an A record") {
+    DnsRecord record;
+    record.name = "www.example.com";
+    record.type = ZoneRecordType::A;
+    record.rrClass = qclass::IN;
+    record.ttl = 300;
+    record.data = ARData{ { 192, 0, 2, 1 } };
+
+    ByteWriter writer;
+    EncodeRecord(writer, record);
+
+    const std::vector<std::uint8_t> expected = {
+        3, 'w', 'w', 'w',
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm',
+        0,
+        0x00, 0x01,                 // TYPE  = A
+        0x00, 0x01,                 // CLASS = IN
+        0x00, 0x00, 0x01, 0x2C,     // TTL   = 300
+        0x00, 0x04,                 // RDLENGTH = 4
+        192, 0, 2, 1 };              // RDATA = 192.0.2.1
+
+    CHECK(WrittenBytes(writer) == expected);
+}
+
+TEST_CASE("EncodeRecord writes an AAAA record") {
+    DnsRecord record;
+    record.name = "a.b";
+    record.type = ZoneRecordType::AAAA;
+    record.rrClass = qclass::IN;
+    record.ttl = 60;
+    record.data = AaaaRData{ { 0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0,
+                               0, 0, 0, 0, 0, 0, 0, 1 } };    // 2001:db8::1
+
+    ByteWriter writer;
+    EncodeRecord(writer, record);
+
+    const std::vector<std::uint8_t> expected = {
+        1, 'a', 1, 'b', 0,
+        0x00, 0x1C,                 // TYPE  = AAAA (28)
+        0x00, 0x01,                 // CLASS = IN
+        0x00, 0x00, 0x00, 0x3C,     // TTL   = 60
+        0x00, 0x10,                 // RDLENGTH = 16
+        0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 1 };
+
+    CHECK(WrittenBytes(writer) == expected);
+}
+
+TEST_CASE("EncodeRecord rejects data that does not match the type") {
+    DnsRecord record;
+    record.name = "a.b";
+    record.type = ZoneRecordType::A;
+    record.rrClass = qclass::IN;
+    record.ttl = 60;
+    record.data = AaaaRData{};          // wrong kind for an A record
+
+    ByteWriter writer;
+    CHECK_THROWS_AS(EncodeRecord(writer, record), DnsEncodeError);
+}
+
+TEST_CASE("EncodeRecord rejects record types it cannot encode yet") {
+    DnsRecord record;
+    record.name = "a.b";
+    record.rrClass = qclass::IN;
+    record.ttl = 60;
+    ByteWriter writer;
+
+    SECTION("a known type that is not supported yet") {
+        record.type = ZoneRecordType::NS;
+        record.data = NameRData{ "ns.example.com" };
+        CHECK_THROWS_AS(EncodeRecord(writer, record), DnsEncodeError);
+    }
+
+    SECTION("a type number that is not in the enum") {
+        record.type = static_cast<ZoneRecordType>(99);
+        CHECK_THROWS_AS(EncodeRecord(writer, record), DnsEncodeError);
+    }
+}

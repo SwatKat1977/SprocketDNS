@@ -141,20 +141,12 @@ Labels ToLabels(const std::string& name) {
     return labels;
 }
 
-/*
-03 77 77 77  07 65 78 61 6D 70 6C 65  03 63 6F 6D  00
-00 01          TYPE A
-00 01          CLASS IN
-00 00 01 2C    TTL 300
-00 04          RDLENGTH
-C0 00 02 01    192.0.2.1
-*/
-
 void EncodeRData(ByteWriter& writer, const ARData& data) {
     writer.WriteBytes(data.address);
 }
 
 void EncodeRData(ByteWriter& writer, const AaaaRData& data) {
+    writer.WriteBytes(data.address);
 }
 
 void EncodeRecord(ByteWriter& writer, const DnsRecord& record) {
@@ -162,16 +154,22 @@ void EncodeRecord(ByteWriter& writer, const DnsRecord& record) {
     // done using the same label format as a question.
     EncodeName(writer, ToLabels(record.name));
 
+    // Write the TYPE field, which is the record type. This is a 16-bit
+    // unsigned integer.
     writer.WriteUInt16(static_cast<std::uint16_t>(record.type));
+
+    // Write the CLASS field, which is the record class. This is a 16-bit.
     writer.WriteUInt16(record.rrClass);
+
+    // Write the TTL field, which is the time to live of the record. This is a
+    // 32-bit unsigned integer.
     writer.WriteUInt32(record.ttl);
 
-    // PLACEHOLDER: Write RDLENGTH field.
-    writer.WriteUInt16(100);
+    ByteWriter rdata;
 
     switch (record.type) {
     case ZoneRecordType::A:
-        EncodeRData(writer, RequireData<ARData>(record, "A"));
+        EncodeRData(rdata, RequireData<ARData>(record, "A"));
         break;
 
     case ZoneRecordType::NS:
@@ -182,12 +180,21 @@ void EncodeRecord(ByteWriter& writer, const DnsRecord& record) {
         throw DnsEncodeError("Unsupported record type");
 
     case ZoneRecordType::AAAA:
-        EncodeRData(writer, RequireData<AaaaRData>(record, "AAAA"));
+        EncodeRData(rdata, RequireData<AaaaRData>(record, "AAAA"));
         break;
 
     default:
         throw DnsEncodeError("Unsupported record type");
     }
+
+    // Write the RDLENGTH field, which is the length of the RDATA field in
+    // bytes.
+    writer.WriteUInt16(CountToUInt16(rdata.GetPosition(),
+                                     "bytes of record data"));
+
+    //  Write the RDATA field, which is the record's data. Its layout depends
+    // on the TYPE.
+    writer.WriteBytes(rdata.Data());
 }
 
 std::vector<std::uint8_t> EncodeMessage(const DnsMessage& msg) {
