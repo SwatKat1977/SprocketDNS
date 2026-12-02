@@ -43,6 +43,10 @@ class ByteReader {
 
     std::uint16_t ReadUInt16();
 
+    std::uint32_t ReadUInt32();
+
+    std::span<const std::uint8_t> ReadBytes(std::size_t count);
+
     std::size_t Remaining() const {
         return buffer_.size() - position_;
     }

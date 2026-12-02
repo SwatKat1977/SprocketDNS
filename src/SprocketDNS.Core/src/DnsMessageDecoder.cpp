@@ -19,12 +19,15 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
 #include <utility>
 #include <vector>
+#include "DnsMessage.h"
 #include "DnsMessageDecoder.h"
 #include "DnsMessageHeader.h"
 #include "ByteReader.h"
@@ -52,7 +55,7 @@ namespace {
     return std::nullopt;   // 12–15 unassigned
 }
 
-std::string ReadQuestionNameLabel(ByteReader& reader) {
+std::string ReadNameLabel(ByteReader& reader) {
     const auto length = reader.ReadUInt8();
 
     // End of question name.
@@ -64,7 +67,7 @@ std::string ReadQuestionNameLabel(ByteReader& reader) {
     const auto labelType = length & 0xC0;
 
     if (labelType == 0xC0) {
-        throw DnsDecodeError("Compressed names are not supported in questions");
+        throw DnsDecodeError("Compressed names are not supported");
     }
 
     if (labelType != 0) {
@@ -81,7 +84,7 @@ std::string ReadQuestionNameLabel(ByteReader& reader) {
     return label;
 }
 
-std::vector<std::string> ReadQuestionName(ByteReader& reader) {
+std::vector<std::string> ReadNameLabels(ByteReader& reader) {
     std::vector<std::string> labels;
 
     // Start runningTotal at 1 as the labels 0 byte terminator needs to be
@@ -89,7 +92,7 @@ std::vector<std::string> ReadQuestionName(ByteReader& reader) {
     std::size_t runningTotal = 1;
 
     while (true) {
-        auto label = ReadQuestionNameLabel(reader);
+        auto label = ReadNameLabel(reader);
         if (label.empty()) {
             break;
         }
@@ -110,11 +113,51 @@ std::vector<std::string> ReadQuestionName(ByteReader& reader) {
 
 DnsQuestion ReadQuestion(ByteReader& reader) {
     DnsQuestion question;
-    question.qName = ReadQuestionName(reader);
+    question.qName = ReadNameLabels(reader);
     question.qType = reader.ReadUInt16();
     question.qClass = reader.ReadUInt16();
 
     return question;
+}
+
+// Joins labels into a dotted name: {"www", "example", "com"} ->
+// "www.example.com".
+std::string NameAsLabelsToDottedName(const Labels& labels) {
+    std::string name;
+    for (const auto& label : labels) {
+        if (!name.empty()) {
+            name += '.';
+        }
+        name += label;
+    }
+    return name;
+}
+
+ARData ReadARData(ByteReader& reader, std::uint16_t rdLength) {
+    if (rdLength != 4) {
+        throw DnsDecodeError("A record RDATA must be 4 bytes");
+    }
+
+    ARData data;
+    const auto bytes = reader.ReadBytes(4);
+    std::copy(bytes.begin(), bytes.end(), data.address.begin());
+    return data;
+}
+
+AaaaRData ReadAaaaRData(ByteReader& reader, std::uint16_t rdLength) {
+    if (rdLength != 16) {
+        throw DnsDecodeError("AAAA record RDATA must be 16 bytes");
+    }
+    AaaaRData data;
+    const auto bytes = reader.ReadBytes(16);
+    std::copy(bytes.begin(), bytes.end(), data.address.begin());
+    return data;
+}
+
+UnknownRData ReadUnknownRData(ByteReader& reader, std::uint16_t rdLength) {
+    const auto bytes = reader.ReadBytes(rdLength);
+    return UnknownRData{
+        std::vector<std::uint8_t>(bytes.begin(), bytes.end()) };
 }
 
 }  // namespace
@@ -168,6 +211,67 @@ HeaderDecodeResult DecodeHeader(ByteReader& reader) {
     return result;
 }
 
+DnsRecord DecodeRecord(ByteReader& reader) {
+    DnsRecord record;
+
+    // Decode the NAME field, which is the owner name of the record. This is
+    // done using the same label format as a question.
+    auto recordNameLabels = ReadNameLabels(reader);
+    record.name = NameAsLabelsToDottedName(recordNameLabels);
+
+    // Read the TYPE field, which is the record type. This is a 16-bit
+    // unsigned integer.
+    record.type = static_cast<ZoneRecordType>(reader.ReadUInt16());
+
+    // Read the CLASS field, which is the record class. This is a 16-bit.
+    record.rrClass = reader.ReadUInt16();
+
+    // Read the TTL field, which is the time to live of the record. This is a
+    // 32-bit unsigned integer.
+    record.ttl = reader.ReadUInt32();
+
+    auto rdLength = reader.ReadUInt16();
+
+    switch (record.type) {
+    case ZoneRecordType::A:
+        record.data = ReadARData(reader, rdLength);
+        break;
+
+    // The following record types are currently not supported for decoding, but
+    // we still need to read their RDATA as unknown data to skip over them for
+    // now until we implement decoding for them.
+    case ZoneRecordType::NS:
+    case ZoneRecordType::CNAME:
+    case ZoneRecordType::SOA:
+    case ZoneRecordType::PTR:
+    case ZoneRecordType::TXT:
+        record.data = ReadUnknownRData(reader, rdLength);
+        break;
+
+    case ZoneRecordType::AAAA:
+        record.data = ReadAaaaRData(reader, rdLength);
+        break;
+
+    default:
+        record.data = ReadUnknownRData(reader, rdLength);
+        break;
+    }
+
+    return record;
+}
+
+std::vector<DnsRecord> DecodeRecordSection(ByteReader& reader,
+                                           const std::uint16_t recordsCount) {
+    std::vector<DnsRecord> records;
+
+    for (std::size_t count = 0; count < recordsCount; ++count) {
+        DnsRecord record = DecodeRecord(reader);
+        records.push_back(std::move(record));
+    }
+
+    return records;
+}
+
 DnsQuestionsList DecodeQuestionSection(ByteReader& reader,
                                        const std::uint16_t questionCount) {
     DnsQuestionsList questions;
@@ -194,6 +298,12 @@ DecodeResult DecodeMessage(std::span<const std::uint8_t> buffer) {
     try {
         result.message.questions = DecodeQuestionSection(
             reader, result.message.header.questionCount);
+        result.message.answers = DecodeRecordSection(
+            reader, result.message.header.answerCount);
+        result.message.authority = DecodeRecordSection(
+            reader, result.message.header.authorityCount);
+        result.message.additional = DecodeRecordSection(
+            reader, result.message.header.additionalCount);
     }
     catch (const DnsDecodeError&) {
         result.status = DecodeStatus::FormErr;

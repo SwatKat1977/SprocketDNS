@@ -37,7 +37,7 @@ inline constexpr std::uint16_t CLASS_IN = 1;      // DnsClass.IN
 // ARData represents the resource data (RDATA) for an A record, which contains
 // an IPv4 address.
 struct ARData {
-    std::array<std::uint8_t, 4>  address;
+    std::array<std::uint8_t, 4> address{};
 
     bool operator==(const ARData&) const = default;
 };
@@ -45,7 +45,7 @@ struct ARData {
 // AaaaRData represents the resource data (RDATA) for an AAAA record, which
 // contains an IPv6 address.
 struct AaaaRData {
-    std::array<std::uint8_t, 16> address;
+    std::array<std::uint8_t, 16> address{};
 
     bool operator==(const AaaaRData&) const = default;
 };
@@ -61,7 +61,7 @@ bool operator==(const CNameRData&) const = default;
 // MxRecordData represents the resource data (RDATA) for an MX record, which
 // contains a preference value and an exchange domain name.
 struct MxRData {
-    std::uint16_t preference;
+    std::uint16_t preference = 0;
     std::string exchange;
 
     bool operator==(const MxRData&) const = default;
@@ -77,11 +77,11 @@ struct NameRData {
 struct SoaRData {
     std::string   mname;
     std::string   rname;
-    std::uint32_t serial;
-    std::uint32_t refresh;
-    std::uint32_t retry;
-    std::uint32_t expire;
-    std::uint32_t minimum;
+    std::uint32_t serial  = 0;
+    std::uint32_t refresh = 0;
+    std::uint32_t retry   = 0;
+    std::uint32_t expire  = 0;
+    std::uint32_t minimum = 0;
     bool operator==(const SoaRData&) const = default;
 };
 
@@ -108,9 +108,9 @@ UnknownRData>;
 // (RDATA).
 struct ZoneResourceRecord final {
     std::string    name;
-    ZoneRecordType type;
-    std::uint16_t  rrClass;   // `class` is a keyword in C++
-    std::uint32_t  ttl;
+    ZoneRecordType type = ZoneRecordType::A;
+    std::uint16_t  rrClass = CLASS_IN;   // `class` is a keyword in C++
+    std::uint32_t  ttl = 0;
     RData          data;
 
     bool operator==(const ZoneResourceRecord&) const = default;

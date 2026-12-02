@@ -75,6 +75,12 @@
     <ClCompile Include="src\DnsMessageEncoder.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="include\sprocketdns\ZoneStore.h">
+      <Filter>includes</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ZoneStore.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="includes">

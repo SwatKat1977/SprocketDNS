@@ -47,6 +47,7 @@ static const char* TypeName(ZoneRecordType type) {
 }
 
 void Zone::Add(ZoneResourceRecord record) {
+    record.name = DnsName::Normalise(record.name);
     if (!DnsName::IsSubdomainOf(record.name, origin_)) {
         throw ZoneError("'" + record.name +
                         "' is outside zone '" +
@@ -85,16 +86,19 @@ void Zone::Add(ZoneResourceRecord record) {
 const std::vector<ZoneResourceRecord>& Zone::Get(
     const std::string& name) const {
     static const std::vector<ZoneResourceRecord> kEmpty;
-    auto it = byName_.find(name);
+    const auto it = byName_.find(DnsName::Normalise(name));
     return it == byName_.end() ? kEmpty : it->second;
 }
 
 // True if the name exists, or has names beneath it (an "empty non-terminal").
 bool Zone::NameExists(const std::string& name) const {
-    if (byName_.find(name) != byName_.end()) {
+    const std::string normalised = DnsName::Normalise(name);
+
+    if (byName_.find(normalised) != byName_.end()) {
         return true;
     }
-    const std::string suffix = "." + name;
+
+    const std::string suffix = "." + normalised;
     return std::any_of(byName_.begin(), byName_.end(),
         [&](const auto& kv) { return utils::EndsWith(kv.first, suffix); });
 }

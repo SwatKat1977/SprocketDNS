@@ -2,7 +2,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 #include <catch2/catch_amalgamated.hpp>
 #include "DnsMessageDecoder.h"
@@ -786,9 +788,8 @@ TEST_CASE("DecodeMessage reports FormErr when a later question is bad") {
     CHECK(result.message.questions.empty());
 }
 
-TEST_CASE("DecodeMessage ignores bytes after the questions") {
-    // An EDNS OPT record in the additional section: the decoder doesn't read
-    // it yet, and must not treat it as an error.
+TEST_CASE("DecodeMessage decodes an EDNS OPT record in the additional section") {
+    // An EDNS OPT record: kept as unknown data, and not an error.
     auto body = WwwExampleComQuestion();
     body.insert(body.end(), {
         0x00,                           // root name
@@ -816,4 +817,605 @@ TEST_CASE("DecodeMessage decodes a response; refusing it is the server's job") {
     CHECK(result.status == DecodeStatus::Ok);
     CHECK(result.message.header.isResponse);
     CHECK(result.message.questions.size() == 1);
+}
+
+// ---------------------------------------------------------------------------
+// DecodeRecord
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Appends an owner name made of the given labels, then the terminating 0.
+void AppendLabels(std::vector<std::uint8_t>& bytes,
+                  const std::vector<std::string>& labels) {
+    for (const auto& label : labels) {
+        bytes.push_back(static_cast<std::uint8_t>(label.size()));
+        bytes.insert(bytes.end(), label.begin(), label.end());
+    }
+    bytes.push_back(0);
+}
+
+// Appends the fixed fields that follow the owner name: TYPE, CLASS, TTL and
+// RDLENGTH, all big-endian.
+void AppendRecordFields(std::vector<std::uint8_t>& bytes, std::uint16_t type,
+                        std::uint16_t klass, std::uint32_t ttl,
+                        std::uint16_t rdLength) {
+    bytes.push_back(static_cast<std::uint8_t>(type >> 8));
+    bytes.push_back(static_cast<std::uint8_t>(type & 0xFF));
+    bytes.push_back(static_cast<std::uint8_t>(klass >> 8));
+    bytes.push_back(static_cast<std::uint8_t>(klass & 0xFF));
+    bytes.push_back(static_cast<std::uint8_t>(ttl >> 24));
+    bytes.push_back(static_cast<std::uint8_t>((ttl >> 16) & 0xFF));
+    bytes.push_back(static_cast<std::uint8_t>((ttl >> 8) & 0xFF));
+    bytes.push_back(static_cast<std::uint8_t>(ttl & 0xFF));
+    bytes.push_back(static_cast<std::uint8_t>(rdLength >> 8));
+    bytes.push_back(static_cast<std::uint8_t>(rdLength & 0xFF));
+}
+
+// A complete www.example.com record with the given type, TTL and RDATA. The
+// RDLENGTH is the real size of the RDATA.
+std::vector<std::uint8_t> MakeRecord(
+    std::uint16_t type, std::uint32_t ttl,
+    const std::vector<std::uint8_t>& rdata) {
+    std::vector<std::uint8_t> bytes;
+    AppendLabels(bytes, {"www", "example", "com"});
+    AppendRecordFields(bytes, type, qclass::IN, ttl,
+                       static_cast<std::uint16_t>(rdata.size()));
+    bytes.insert(bytes.end(), rdata.begin(), rdata.end());
+    return bytes;
+}
+
+DnsRecord DecodeRecordFrom(const std::vector<std::uint8_t>& bytes) {
+    ByteReader reader(bytes);
+    return DecodeRecord(reader);
+}
+
+constexpr std::uint16_t kTypeOpt = 41;
+
+}  // namespace
+
+TEST_CASE("DecodeRecord decodes a complete A record") {
+    // The worked example: www.example.com, A, IN, TTL 300, 192.0.2.1.
+    const std::vector<std::uint8_t> bytes = {
+        0x03, 0x77, 0x77, 0x77,
+        0x07, 0x65, 0x78, 0x61, 0x6D, 0x70, 0x6C, 0x65,
+        0x03, 0x63, 0x6F, 0x6D, 0x00,
+        0x00, 0x01,
+        0x00, 0x01,
+        0x00, 0x00, 0x01, 0x2C,
+        0x00, 0x04,
+        0xC0, 0x00, 0x02, 0x01};
+
+    ByteReader reader(bytes);
+    const auto record = DecodeRecord(reader);
+
+    CHECK(record.name == "www.example.com");
+    CHECK(record.type == ZoneRecordType::A);
+    CHECK(record.rrClass == 1);
+    CHECK(record.ttl == 300);
+    REQUIRE(std::holds_alternative<ARData>(record.data));
+    const std::array<std::uint8_t, 4> expected = {192, 0, 2, 1};
+    CHECK(std::get<ARData>(record.data).address == expected);
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("DecodeRecord decodes a complete AAAA record") {
+    // 2001:db8::1
+    const std::vector<std::uint8_t> rdata = {
+        0x20, 0x01, 0x0D, 0xB8, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01};
+    const auto bytes = MakeRecord(28, 3600, rdata);
+
+    ByteReader reader(bytes);
+    const auto record = DecodeRecord(reader);
+
+    CHECK(record.name == "www.example.com");
+    CHECK(record.type == ZoneRecordType::AAAA);
+    CHECK(record.rrClass == 1);
+    CHECK(record.ttl == 3600);
+    REQUIRE(std::holds_alternative<AaaaRData>(record.data));
+    const auto& address = std::get<AaaaRData>(record.data).address;
+    CHECK(std::vector<std::uint8_t>(address.begin(), address.end()) == rdata);
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("DecodeRecord reads the TTL as an unsigned big-endian value") {
+    const std::vector<std::uint8_t> rdata = {1, 2, 3, 4};
+
+    CHECK(DecodeRecordFrom(MakeRecord(1, 0, rdata)).ttl == 0);
+    CHECK(DecodeRecordFrom(MakeRecord(1, 1, rdata)).ttl == 1);
+    CHECK(DecodeRecordFrom(MakeRecord(1, 0x01020304, rdata)).ttl ==
+          0x01020304);
+    CHECK(DecodeRecordFrom(MakeRecord(1, 0x80000000, rdata)).ttl ==
+          0x80000000);
+    CHECK(DecodeRecordFrom(MakeRecord(1, 0xFFFFFFFF, rdata)).ttl ==
+          0xFFFFFFFF);
+}
+
+TEST_CASE("DecodeRecord reads the class field") {
+    std::vector<std::uint8_t> bytes;
+    AppendLabels(bytes, {"a"});
+    AppendRecordFields(bytes, 1, qclass::CH, 60, 4);
+    bytes.insert(bytes.end(), {1, 2, 3, 4});
+
+    const auto record = DecodeRecordFrom(bytes);
+    CHECK(record.rrClass == qclass::CH);
+    CHECK(record.name == "a");
+}
+
+TEST_CASE("DecodeRecord decodes a root owner name as an empty string") {
+    std::vector<std::uint8_t> bytes;
+    AppendLabels(bytes, {});
+    AppendRecordFields(bytes, 1, qclass::IN, 60, 4);
+    bytes.insert(bytes.end(), {1, 2, 3, 4});
+
+    ByteReader reader(bytes);
+    const auto record = DecodeRecord(reader);
+    CHECK(record.name.empty());
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("DecodeRecord rejects an A record with the wrong RDLENGTH") {
+    // Plenty of bytes follow, so only the length rule can reject it.
+    for (const std::uint16_t rdLength :
+         std::vector<std::uint16_t>{0, 1, 3, 5, 16}) {
+        std::vector<std::uint8_t> bytes;
+        AppendLabels(bytes, {"www"});
+        AppendRecordFields(bytes, 1, qclass::IN, 60, rdLength);
+        bytes.insert(bytes.end(), 16, 0xAA);
+
+        ByteReader reader(bytes);
+        CHECK_THROWS_AS(DecodeRecord(reader), DnsDecodeError);
+    }
+}
+
+TEST_CASE("DecodeRecord rejects an AAAA record with the wrong RDLENGTH") {
+    for (const std::uint16_t rdLength :
+         std::vector<std::uint16_t>{0, 4, 15, 17, 32}) {
+        std::vector<std::uint8_t> bytes;
+        AppendLabels(bytes, {"www"});
+        AppendRecordFields(bytes, 28, qclass::IN, 60, rdLength);
+        bytes.insert(bytes.end(), 32, 0xAA);
+
+        ByteReader reader(bytes);
+        CHECK_THROWS_AS(DecodeRecord(reader), DnsDecodeError);
+    }
+}
+
+TEST_CASE("DecodeRecord throws when the RDATA is truncated") {
+    SECTION("A record with 2 of 4 bytes") {
+        std::vector<std::uint8_t> bytes;
+        AppendLabels(bytes, {"www"});
+        AppendRecordFields(bytes, 1, qclass::IN, 60, 4);
+        bytes.insert(bytes.end(), {1, 2});
+
+        ByteReader reader(bytes);
+        CHECK_THROWS_AS(DecodeRecord(reader), ByteReaderError);
+    }
+    SECTION("AAAA record with 8 of 16 bytes") {
+        std::vector<std::uint8_t> bytes;
+        AppendLabels(bytes, {"www"});
+        AppendRecordFields(bytes, 28, qclass::IN, 60, 16);
+        bytes.insert(bytes.end(), 8, 0x11);
+
+        ByteReader reader(bytes);
+        CHECK_THROWS_AS(DecodeRecord(reader), ByteReaderError);
+    }
+    SECTION("Unknown record whose RDLENGTH exceeds the data") {
+        std::vector<std::uint8_t> bytes;
+        AppendLabels(bytes, {"www"});
+        AppendRecordFields(bytes, kTypeOpt, qclass::IN, 60, 10);
+        bytes.insert(bytes.end(), 3, 0x22);
+
+        ByteReader reader(bytes);
+        CHECK_THROWS_AS(DecodeRecord(reader), ByteReaderError);
+    }
+}
+
+TEST_CASE("DecodeRecord throws when the fixed fields are truncated") {
+    const auto full = MakeRecord(1, 300, {1, 2, 3, 4});
+
+    // Cut the record at every length short of complete.
+    for (std::size_t length = 0; length < full.size(); ++length) {
+        const std::vector<std::uint8_t> cut(full.begin(),
+                                            full.begin() + static_cast<std::ptrdiff_t>(length));
+        ByteReader reader(cut);
+        CHECK_THROWS_AS(DecodeRecord(reader), ByteReaderError);
+    }
+}
+
+TEST_CASE("DecodeRecord keeps an unknown type as UnknownRData") {
+    const std::vector<std::uint8_t> rdata = {0xDE, 0xAD, 0xBE, 0xEF, 0x01};
+    const auto bytes = MakeRecord(kTypeOpt, 0, rdata);
+
+    ByteReader reader(bytes);
+    const auto record = DecodeRecord(reader);
+
+    CHECK(static_cast<std::uint16_t>(record.type) == kTypeOpt);
+    REQUIRE(std::holds_alternative<UnknownRData>(record.data));
+    CHECK(std::get<UnknownRData>(record.data).bytes == rdata);
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("DecodeRecord accepts an unknown type with an empty RDATA") {
+    const auto bytes = MakeRecord(kTypeOpt, 0, {});
+
+    ByteReader reader(bytes);
+    const auto record = DecodeRecord(reader);
+
+    REQUIRE(std::holds_alternative<UnknownRData>(record.data));
+    CHECK(std::get<UnknownRData>(record.data).bytes.empty());
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("DecodeRecord keeps the RDATA of unsupported types as raw bytes") {
+    // NS, CNAME, SOA, PTR and TXT are skipped for now, not rejected.
+    const std::vector<std::uint8_t> rdata = {0x03, 0x61, 0x62, 0x63, 0x00};
+
+    for (const std::uint16_t type :
+         std::vector<std::uint16_t>{2, 5, 6, 12, 16}) {
+        const auto bytes = MakeRecord(type, 120, rdata);
+
+        ByteReader reader(bytes);
+        const auto record = DecodeRecord(reader);
+
+        CHECK(static_cast<std::uint16_t>(record.type) == type);
+        CHECK(record.ttl == 120);
+        REQUIRE(std::holds_alternative<UnknownRData>(record.data));
+        CHECK(std::get<UnknownRData>(record.data).bytes == rdata);
+        CHECK(reader.Remaining() == 0);
+    }
+}
+
+TEST_CASE("DecodeRecord stops exactly at the end of the RDATA") {
+    // Extra bytes follow the record. They belong to whatever comes next.
+    auto bytes = MakeRecord(kTypeOpt, 0, {0x01, 0x02});
+    bytes.insert(bytes.end(), {0xEE, 0xEE, 0xEE});
+
+    ByteReader reader(bytes);
+    DecodeRecord(reader);
+    CHECK(reader.Remaining() == 3);
+}
+
+TEST_CASE("DecodeRecord decodes consecutive records") {
+    auto bytes = MakeRecord(1, 100, {10, 0, 0, 1});
+    const auto unknown = MakeRecord(kTypeOpt, 0, {0xAB, 0xCD});
+    const auto last = MakeRecord(1, 200, {10, 0, 0, 2});
+    bytes.insert(bytes.end(), unknown.begin(), unknown.end());
+    bytes.insert(bytes.end(), last.begin(), last.end());
+
+    ByteReader reader(bytes);
+    const auto first = DecodeRecord(reader);
+    const auto second = DecodeRecord(reader);
+    const auto third = DecodeRecord(reader);
+
+    CHECK(first.ttl == 100);
+    CHECK(std::get<ARData>(first.data).address ==
+          std::array<std::uint8_t, 4>{10, 0, 0, 1});
+
+    CHECK(static_cast<std::uint16_t>(second.type) == kTypeOpt);
+    CHECK(std::get<UnknownRData>(second.data).bytes ==
+          std::vector<std::uint8_t>{0xAB, 0xCD});
+
+    CHECK(third.ttl == 200);
+    CHECK(std::get<ARData>(third.data).address ==
+          std::array<std::uint8_t, 4>{10, 0, 0, 2});
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("DecodeRecord rejects a compressed owner name") {
+    // A pointer (0xC0 0x0C) in place of the owner name.
+    std::vector<std::uint8_t> bytes = {0xC0, 0x0C};
+    AppendRecordFields(bytes, 1, qclass::IN, 60, 4);
+    bytes.insert(bytes.end(), {1, 2, 3, 4});
+
+    ByteReader reader(bytes);
+    CHECK_THROWS_AS(DecodeRecord(reader), DnsDecodeError);
+}
+
+TEST_CASE("DecodeRecord rejects a reserved label type in the owner name") {
+    std::vector<std::uint8_t> bytes = {0x40, 0x00};
+    AppendRecordFields(bytes, 1, qclass::IN, 60, 4);
+    bytes.insert(bytes.end(), {1, 2, 3, 4});
+
+    ByteReader reader(bytes);
+    CHECK_THROWS_AS(DecodeRecord(reader), DnsDecodeError);
+}
+
+// ---------------------------------------------------------------------------
+// DecodeRecordSection, and records inside DecodeMessage
+// ---------------------------------------------------------------------------
+
+namespace {
+
+std::vector<std::uint8_t> Concat(
+    const std::vector<std::vector<std::uint8_t>>& parts) {
+    std::vector<std::uint8_t> bytes;
+    for (const auto& part : parts) {
+        bytes.insert(bytes.end(), part.begin(), part.end());
+    }
+    return bytes;
+}
+
+// www.example.com, A, IN, 192.0.2.1
+std::vector<std::uint8_t> ARecordBytes(std::uint32_t ttl) {
+    return MakeRecord(1, ttl, {192, 0, 2, 1});
+}
+
+// www.example.com, an unknown type, two bytes of RDATA.
+std::vector<std::uint8_t> UnknownRecordBytes(std::uint16_t type) {
+    return MakeRecord(type, 0, {0xAA, 0xBB});
+}
+
+// An EDNS OPT pseudo-record: root name, type 41, class = UDP payload size 4096,
+// TTL = extended RCODE and flags, no options.
+std::vector<std::uint8_t> OptRecordBytes() {
+    return {0x00,
+            0x00, 0x29,
+            0x10, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00};
+}
+
+// www.example.com, A, with RDLENGTH 3 instead of the required 4.
+std::vector<std::uint8_t> BadARecordBytes() {
+    std::vector<std::uint8_t> bytes;
+    AppendLabels(bytes, {"www", "example", "com"});
+    AppendRecordFields(bytes, 1, qclass::IN, 60, 3);
+    bytes.insert(bytes.end(), {1, 2, 3});
+    return bytes;
+}
+
+}  // namespace
+
+TEST_CASE("DecodeRecordSection with a zero count returns nothing") {
+    const auto bytes = ARecordBytes(60);
+    ByteReader reader(bytes);
+
+    const auto records = DecodeRecordSection(reader, 0);
+
+    CHECK(records.empty());
+    CHECK(reader.GetPosition() == 0);
+}
+
+TEST_CASE("DecodeRecordSection decodes a single record") {
+    const auto bytes = ARecordBytes(300);
+    ByteReader reader(bytes);
+
+    const auto records = DecodeRecordSection(reader, 1);
+
+    REQUIRE(records.size() == 1);
+    CHECK(records[0].name == "www.example.com");
+    CHECK(records[0].ttl == 300);
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("DecodeRecordSection decodes several records in order") {
+    const auto bytes = Concat({ARecordBytes(1), UnknownRecordBytes(kTypeOpt),
+                               ARecordBytes(3)});
+    ByteReader reader(bytes);
+
+    const auto records = DecodeRecordSection(reader, 3);
+
+    REQUIRE(records.size() == 3);
+    CHECK(records[0].ttl == 1);
+    CHECK(std::holds_alternative<ARData>(records[0].data));
+    CHECK(static_cast<std::uint16_t>(records[1].type) == kTypeOpt);
+    CHECK(std::holds_alternative<UnknownRData>(records[1].data));
+    CHECK(records[2].ttl == 3);
+    CHECK(std::holds_alternative<ARData>(records[2].data));
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("DecodeRecordSection reads only as many records as the count") {
+    const auto second = ARecordBytes(2);
+    const auto bytes = Concat({ARecordBytes(1), second});
+    ByteReader reader(bytes);
+
+    const auto records = DecodeRecordSection(reader, 1);
+
+    CHECK(records.size() == 1);
+    CHECK(reader.Remaining() == second.size());
+}
+
+TEST_CASE("DecodeRecordSection throws when the count exceeds the data") {
+    const auto bytes = ARecordBytes(60);
+    ByteReader reader(bytes);
+
+    CHECK_THROWS_AS(DecodeRecordSection(reader, 2), ByteReaderError);
+}
+
+TEST_CASE("DecodeRecordSection throws for a huge count with no data") {
+    // A hostile packet can claim 65535 records in no bytes at all.
+    const std::vector<std::uint8_t> bytes;
+    ByteReader reader(bytes);
+
+    CHECK_THROWS_AS(DecodeRecordSection(reader, 0xFFFF), ByteReaderError);
+}
+
+TEST_CASE("DecodeRecordSection throws when a record in the middle is bad") {
+    const auto bytes = Concat({ARecordBytes(1), BadARecordBytes(),
+                               ARecordBytes(3)});
+    ByteReader reader(bytes);
+
+    CHECK_THROWS_AS(DecodeRecordSection(reader, 3), DnsDecodeError);
+}
+
+TEST_CASE("DecodeMessage decodes a response with an answer") {
+    const auto body = Concat({WwwExampleComQuestion(), ARecordBytes(300)});
+    const auto bytes = MakeMessage(
+        MakeHeader(0x1234, kQr | kAa | kRd | kRa, 1, 1), body);
+
+    const auto result = DecodeMessage(bytes);
+
+    REQUIRE(result.status == DecodeStatus::Ok);
+    CHECK(result.message.header.id == 0x1234);
+    CHECK(result.message.header.isResponse);
+    CHECK(result.message.header.answerCount == 1);
+
+    REQUIRE(result.message.questions.size() == 1);
+    CHECK(result.message.questions[0].qName ==
+          (Labels{ "www", "example", "com" }));
+
+    REQUIRE(result.message.answers.size() == 1);
+    const auto& answer = result.message.answers[0];
+    CHECK(answer.name == "www.example.com");
+    CHECK(answer.type == ZoneRecordType::A);
+    CHECK(answer.rrClass == 1);
+    CHECK(answer.ttl == 300);
+    REQUIRE(std::holds_alternative<ARData>(answer.data));
+    CHECK(std::get<ARData>(answer.data).address ==
+          std::array<std::uint8_t, 4>{192, 0, 2, 1});
+
+    CHECK(result.message.authority.empty());
+    CHECK(result.message.additional.empty());
+}
+
+TEST_CASE("DecodeMessage decodes several answers") {
+    const auto body = Concat({WwwExampleComQuestion(), ARecordBytes(1),
+                              ARecordBytes(2)});
+    const auto bytes = MakeMessage(MakeHeader(1, kQr, 1, 2), body);
+
+    const auto result = DecodeMessage(bytes);
+
+    REQUIRE(result.status == DecodeStatus::Ok);
+    REQUIRE(result.message.answers.size() == 2);
+    CHECK(result.message.answers[0].ttl == 1);
+    CHECK(result.message.answers[1].ttl == 2);
+}
+
+TEST_CASE("DecodeMessage decodes the answer, authority and additional "
+          "sections") {
+    std::vector<std::uint8_t> aaaaRData(16, 0);
+    aaaaRData[15] = 1;   // ::1
+
+    const auto body = Concat({
+        WwwExampleComQuestion(),
+        ARecordBytes(10),               // answer
+        UnknownRecordBytes(2),          // authority: NS, kept as raw bytes
+        MakeRecord(28, 30, aaaaRData)   // additional
+    });
+    const auto bytes = MakeMessage(MakeHeader(9, kQr, 1, 1, 1, 1), body);
+
+    const auto result = DecodeMessage(bytes);
+
+    REQUIRE(result.status == DecodeStatus::Ok);
+    REQUIRE(result.message.answers.size() == 1);
+    CHECK(result.message.answers[0].ttl == 10);
+    CHECK(std::holds_alternative<ARData>(result.message.answers[0].data));
+
+    REQUIRE(result.message.authority.size() == 1);
+    CHECK(result.message.authority[0].type == ZoneRecordType::NS);
+    CHECK(std::holds_alternative<UnknownRData>(
+        result.message.authority[0].data));
+
+    REQUIRE(result.message.additional.size() == 1);
+    CHECK(result.message.additional[0].type == ZoneRecordType::AAAA);
+    CHECK(result.message.additional[0].ttl == 30);
+    REQUIRE(std::holds_alternative<AaaaRData>(
+        result.message.additional[0].data));
+    CHECK(std::get<AaaaRData>(result.message.additional[0].data).address[15] ==
+          1);
+}
+
+TEST_CASE("DecodeMessage decodes an EDNS OPT record as unknown data") {
+    const auto body = Concat({WwwExampleComQuestion(), OptRecordBytes()});
+    const auto bytes = MakeMessage(MakeHeader(5, kRd, 1, 0, 0, 1), body);
+
+    const auto result = DecodeMessage(bytes);
+
+    // A query carrying EDNS must not be rejected.
+    REQUIRE(result.status == DecodeStatus::Ok);
+    REQUIRE(result.message.additional.size() == 1);
+    const auto& opt = result.message.additional[0];
+    CHECK(opt.name.empty());
+    CHECK(static_cast<std::uint16_t>(opt.type) == kTypeOpt);
+    CHECK(opt.rrClass == 4096);   // for OPT, the class field is the UDP size
+    REQUIRE(std::holds_alternative<UnknownRData>(opt.data));
+    CHECK(std::get<UnknownRData>(opt.data).bytes.empty());
+}
+
+TEST_CASE("DecodeMessage ignores bytes after the sections the header counts") {
+    // The header claims no records, so the record that follows is not read.
+    const auto body = Concat({WwwExampleComQuestion(), ARecordBytes(1)});
+    const auto bytes = MakeMessage(MakeHeader(5, kRd, 1), body);
+
+    const auto result = DecodeMessage(bytes);
+
+    CHECK(result.status == DecodeStatus::Ok);
+    CHECK(result.message.questions.size() == 1);
+    CHECK(result.message.answers.empty());
+}
+
+TEST_CASE("DecodeMessage returns FormErr when the answer count exceeds the "
+          "data") {
+    const auto body = Concat({WwwExampleComQuestion(), ARecordBytes(1)});
+    const auto bytes = MakeMessage(MakeHeader(0x0777, kQr, 1, 2), body);
+
+    const auto result = DecodeMessage(bytes);
+
+    CHECK(result.status == DecodeStatus::FormErr);
+    // The header and the questions that decoded are kept.
+    CHECK(result.message.header.id == 0x0777);
+    CHECK(result.message.questions.size() == 1);
+    CHECK(result.message.answers.empty());
+}
+
+TEST_CASE("DecodeMessage returns FormErr for a malformed answer") {
+    const auto body = Concat({WwwExampleComQuestion(), BadARecordBytes()});
+    const auto bytes = MakeMessage(MakeHeader(3, kQr, 1, 1, 1, 1), body);
+
+    const auto result = DecodeMessage(bytes);
+
+    CHECK(result.status == DecodeStatus::FormErr);
+    CHECK(result.message.questions.size() == 1);
+    CHECK(result.message.answers.empty());
+    CHECK(result.message.authority.empty());
+    CHECK(result.message.additional.empty());
+}
+
+TEST_CASE("DecodeMessage returns FormErr when the additional section is "
+          "truncated") {
+    const auto body = Concat({WwwExampleComQuestion(), ARecordBytes(1),
+                              std::vector<std::uint8_t>{0x00, 0x00, 0x29}});
+    const auto bytes = MakeMessage(MakeHeader(3, kQr, 1, 1, 0, 1), body);
+
+    const auto result = DecodeMessage(bytes);
+
+    CHECK(result.status == DecodeStatus::FormErr);
+    // Sections that decoded before the failure are kept.
+    CHECK(result.message.questions.size() == 1);
+    CHECK(result.message.answers.size() == 1);
+    CHECK(result.message.additional.empty());
+}
+
+TEST_CASE("DecodeMessage does not read records after a bad question") {
+    // The question uses a reserved label type, so decoding stops there even
+    // though a valid answer follows.
+    const std::vector<std::uint8_t> badQuestion = {
+        0x40, 'a', 0x00, 0x00, 0x01, 0x00, 0x01};
+    const auto body = Concat({badQuestion, ARecordBytes(1)});
+    const auto bytes = MakeMessage(MakeHeader(4, kQr, 1, 1), body);
+
+    const auto result = DecodeMessage(bytes);
+
+    CHECK(result.status == DecodeStatus::FormErr);
+    CHECK(result.message.questions.empty());
+    CHECK(result.message.answers.empty());
+}
+
+TEST_CASE("DecodeMessage returns FormErr for a compressed answer name") {
+    // A pointer to the question name (offset 12) in place of the owner name.
+    // This is rejected until compression is supported.
+    std::vector<std::uint8_t> answer = {0xC0, 0x0C};
+    AppendRecordFields(answer, 1, qclass::IN, 60, 4);
+    answer.insert(answer.end(), {192, 0, 2, 1});
+    const auto body = Concat({WwwExampleComQuestion(), answer});
+    const auto bytes = MakeMessage(MakeHeader(6, kQr, 1, 1), body);
+
+    const auto result = DecodeMessage(bytes);
+
+    CHECK(result.status == DecodeStatus::FormErr);
+    CHECK(result.message.questions.size() == 1);
+    CHECK(result.message.answers.empty());
 }

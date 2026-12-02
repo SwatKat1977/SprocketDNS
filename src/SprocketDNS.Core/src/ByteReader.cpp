@@ -41,6 +41,24 @@ std::uint16_t ByteReader::ReadUInt16() {
     return value;
 }
 
+std::uint32_t ByteReader::ReadUInt32() {
+    Need(4);
+    const std::uint32_t value =
+        (static_cast<std::uint32_t>(buffer_[position_]) << 24) |
+        (static_cast<std::uint32_t>(buffer_[position_ + 1]) << 16) |
+        (static_cast<std::uint32_t>(buffer_[position_ + 2]) << 8) |
+        static_cast<std::uint32_t>(buffer_[position_ + 3]);
+    position_ += 4;
+    return value;
+}
+
+std::span<const std::uint8_t> ByteReader::ReadBytes(std::size_t count) {
+    Need(count);
+    const auto bytes = buffer_.subspan(position_, count);
+    position_ += count;
+    return bytes;
+}
+
 void ByteReader::Need(const std::size_t count) const {
     if (Remaining() < count) {
         throw ByteReaderError("Packet truncated: need " +

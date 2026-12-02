@@ -50,7 +50,7 @@ struct HeaderDecodeResult {
 
 struct DecodeResult {
     DecodeStatus status = DecodeStatus::Drop;
-    DnsMessage message;   // header valid unless Drop; questions valid if Ok
+    DnsMessage message;
 };
 
 using DnsQuestionsList = std::vector<DnsQuestion>;
@@ -59,6 +59,11 @@ HeaderDecodeResult DecodeHeader(ByteReader& reader);
 
 DnsQuestionsList DecodeQuestionSection(ByteReader& reader,
                                        const std::uint16_t questionCount);
+
+std::vector<DnsRecord> DecodeRecordSection(ByteReader& reader,
+                                           const std::uint16_t recordsCount);
+
+DnsRecord DecodeRecord(ByteReader& reader);
 
 DecodeResult DecodeMessage(std::span<const std::uint8_t> buffer);
 
