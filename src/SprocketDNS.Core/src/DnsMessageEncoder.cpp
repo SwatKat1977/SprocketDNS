@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string>
 #include <vector>
 #include "DnsMessageEncoder.h"
 #include "ByteWriter.h"
@@ -30,6 +31,17 @@
 #include "DnsMessageHeader.h"
 
 namespace sprocketDNS {
+
+namespace {
+
+std::uint16_t CountToUInt16(std::size_t count, const char* what) {
+    if (count > std::numeric_limits<std::uint16_t>::max()) {
+        throw DnsEncodeError(std::string("Too many ") + what);
+    }
+    return static_cast<std::uint16_t>(count);
+}
+
+}   // namespace
 
 void EncodeName(ByteWriter& writer, const Labels& labels) {
     // Starts at 1 for the final 0 byte.
@@ -109,15 +121,16 @@ void EncodeHeader(ByteWriter& writer,
 }
 
 std::vector<std::uint8_t> EncodeMessage(const DnsMessage& msg) {
-    if (msg.questions.size() > std::numeric_limits<std::uint16_t>::max()) {
-        throw DnsEncodeError("Too many questions");
-    }
-
     // Use a copy of the header, so the caller's message is left alone.
     DnsMessageHeader header = msg.header;
-    header.questionCount = static_cast<std::uint16_t>(msg.questions.size());
-
     ByteWriter writer;
+
+    header.questionCount = CountToUInt16(msg.questions.size(), "questions");
+    header.answerCount = CountToUInt16(msg.answers.size(), "answers");
+    header.authorityCount = CountToUInt16(msg.authority.size(),
+                                          "authority records");
+    header.additionalCount = CountToUInt16(msg.additional.size(),
+                                           "additional records");
 
     EncodeHeader(writer, header);
 

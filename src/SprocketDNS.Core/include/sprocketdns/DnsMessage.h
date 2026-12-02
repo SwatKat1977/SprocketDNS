@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 #include "DnsMessageHeader.h"
+#include "ZoneResourceRecord.h"
 
 namespace sprocketDNS {
 
@@ -84,10 +85,14 @@ struct DnsQuestion {
     std::uint16_t qClass = qclass::IN;
 };
 
+using DnsRecord = ZoneResourceRecord;
 
 struct DnsMessage {
     DnsMessageHeader header;
     std::vector<DnsQuestion> questions;
+    std::vector<DnsRecord> answers;
+    std::vector<DnsRecord> authority;
+    std::vector<DnsRecord> additional;
 };
 
 }   // namespace sprocketDNS

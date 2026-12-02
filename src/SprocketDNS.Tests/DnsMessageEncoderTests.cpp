@@ -497,3 +497,21 @@ TEST_CASE("EncodeMessage fails if a question cannot be encoded") {
     CHECK_THROWS_AS(EncodeMessage(message), DnsEncodeError);
 }
 
+TEST_CASE("EncodeMessage enforces the 16-bit count for every section") {
+    DnsMessage message;
+
+    SECTION("answers") {
+        message.answers.resize(65536);
+        CHECK_THROWS_AS(EncodeMessage(message), DnsEncodeError);
+    }
+
+    SECTION("authority") {
+        message.authority.resize(65536);
+        CHECK_THROWS_AS(EncodeMessage(message), DnsEncodeError);
+    }
+
+    SECTION("additional") {
+        message.additional.resize(65536);
+        CHECK_THROWS_AS(EncodeMessage(message), DnsEncodeError);
+    }
+}
