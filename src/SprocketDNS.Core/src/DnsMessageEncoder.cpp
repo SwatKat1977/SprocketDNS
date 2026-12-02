@@ -23,13 +23,37 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string>
+#include <variant>
 #include <vector>
 #include "DnsMessageEncoder.h"
+#include "DNSName.h"
 #include "ByteWriter.h"
 #include "DnsMessage.h"
 #include "DnsMessageHeader.h"
 
 namespace sprocketDNS {
+
+namespace {
+
+std::uint16_t CountToUInt16(std::size_t count, const char* what) {
+    if (count > std::numeric_limits<std::uint16_t>::max()) {
+        throw DnsEncodeError(std::string("Too many ") + what);
+    }
+    return static_cast<std::uint16_t>(count);
+}
+
+template <typename T>
+const T& RequireData(const DnsRecord& record, const char* typeName) {
+    const T* data = std::get_if<T>(&record.data);
+    if (data == nullptr) {
+        throw DnsEncodeError(std::string(typeName) +
+            " record holds the wrong kind of data");
+    }
+    return *data;
+}
+
+}   // namespace
 
 void EncodeName(ByteWriter& writer, const Labels& labels) {
     // Starts at 1 for the final 0 byte.
@@ -108,21 +132,92 @@ void EncodeHeader(ByteWriter& writer,
     writer.WriteUInt16(header.additionalCount);
 }
 
-std::vector<std::uint8_t> EncodeMessage(const DnsMessage& msg) {
-    if (msg.questions.size() > std::numeric_limits<std::uint16_t>::max()) {
-        throw DnsEncodeError("Too many questions");
+// Turns a dotted name such as "www.example.com" into labels.
+Labels ToLabels(const std::string& name) {
+    Labels labels;
+    for (const auto& piece : DnsName::Labels(name)) {
+        labels.emplace_back(piece);     // copies the view into a std::string
+    }
+    return labels;
+}
+
+void EncodeRData(ByteWriter& writer, const ARData& data) {
+    writer.WriteBytes(data.address);
+}
+
+void EncodeRData(ByteWriter& writer, const AaaaRData& data) {
+    writer.WriteBytes(data.address);
+}
+
+void EncodeRecord(ByteWriter& writer, const DnsRecord& record) {
+    // Encode the NAME field, which is the owner name of the record. This is
+    // done using the same label format as a question.
+    EncodeName(writer, ToLabels(record.name));
+
+    // Write the TYPE field, which is the record type. This is a 16-bit
+    // unsigned integer.
+    writer.WriteUInt16(static_cast<std::uint16_t>(record.type));
+
+    // Write the CLASS field, which is the record class. This is a 16-bit.
+    writer.WriteUInt16(record.rrClass);
+
+    // Write the TTL field, which is the time to live of the record. This is a
+    // 32-bit unsigned integer.
+    writer.WriteUInt32(record.ttl);
+
+    ByteWriter rdata;
+
+    switch (record.type) {
+    case ZoneRecordType::A:
+        EncodeRData(rdata, RequireData<ARData>(record, "A"));
+        break;
+
+    case ZoneRecordType::NS:
+    case ZoneRecordType::CNAME:
+    case ZoneRecordType::SOA:
+    case ZoneRecordType::PTR:
+    case ZoneRecordType::TXT:
+        throw DnsEncodeError("Unsupported record type");
+
+    case ZoneRecordType::AAAA:
+        EncodeRData(rdata, RequireData<AaaaRData>(record, "AAAA"));
+        break;
+
+    default:
+        throw DnsEncodeError("Unsupported record type");
     }
 
+    // Write the RDLENGTH field, which is the length of the RDATA field in
+    // bytes.
+    writer.WriteUInt16(CountToUInt16(rdata.GetPosition(),
+                                     "bytes of record data"));
+
+    //  Write the RDATA field, which is the record's data. Its layout depends
+    // on the TYPE.
+    writer.WriteBytes(rdata.Data());
+}
+
+std::vector<std::uint8_t> EncodeMessage(const DnsMessage& msg) {
     // Use a copy of the header, so the caller's message is left alone.
     DnsMessageHeader header = msg.header;
-    header.questionCount = static_cast<std::uint16_t>(msg.questions.size());
-
     ByteWriter writer;
+
+    header.questionCount = CountToUInt16(msg.questions.size(), "questions");
+    header.answerCount = CountToUInt16(msg.answers.size(), "answers");
+    header.authorityCount = CountToUInt16(msg.authority.size(),
+                                          "authority records");
+    header.additionalCount = CountToUInt16(msg.additional.size(),
+                                           "additional records");
 
     EncodeHeader(writer, header);
 
     for (const auto& question : msg.questions) {
         EncodeQuestion(writer, question);
+    }
+
+
+    for (const auto& answer : msg.answers) {
+        EncodeRecord(writer, answer);
     }
 
     return writer.Release();

@@ -38,6 +38,8 @@ class DnsEncodeError : public std::runtime_error {
 
 std::vector<std::uint8_t> EncodeMessage(const DnsMessage& msg);
 
+void EncodeRecord(ByteWriter& writer, const DnsRecord& record);
+
 void EncodeName(ByteWriter& writer, const Labels& labels);
 
 void EncodeQuestion(ByteWriter& writer, const DnsQuestion& question);
