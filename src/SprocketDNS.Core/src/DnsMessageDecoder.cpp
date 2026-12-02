@@ -120,7 +120,7 @@ DnsQuestion ReadQuestion(ByteReader& reader) {
     return question;
 }
 
-// Joins labels into a dotted name: {"www", "example", "com"} -> 
+// Joins labels into a dotted name: {"www", "example", "com"} ->
 // "www.example.com".
 std::string NameAsLabelsToDottedName(const Labels& labels) {
     std::string name;
