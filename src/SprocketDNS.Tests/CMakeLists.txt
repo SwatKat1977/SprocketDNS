@@ -14,6 +14,7 @@ add_executable(SprocketDNS.Tests
     DnsMessageEncoderTests.cpp
     VersionTests.cpp
     ZoneFileParserTests.cpp
+    ZoneStoreTests.cpp
     ZoneTests.cpp)
 
 target_link_libraries(SprocketDNS.Tests

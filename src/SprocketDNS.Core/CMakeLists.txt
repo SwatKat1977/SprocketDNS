@@ -6,7 +6,8 @@ add_library(SprocketDNS.Core STATIC
     src/Logging.cpp
     src/StringUtils.cpp
     src/Zone.cpp
-    src/ZoneParser.cpp)
+    src/ZoneParser.cpp
+    src/ZoneStore.cpp)
 
 add_library(SprocketDNS::Core ALIAS SprocketDNS.Core)
 

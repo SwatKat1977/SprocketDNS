@@ -112,3 +112,104 @@ TEST_CASE("DnsName::Validate") {
     CHECK_NOTHROW(DnsName::Validate(longest));
     CHECK_THROWS_AS(DnsName::Validate(longest + "d"), std::invalid_argument);
 }
+
+// ---------------------------------------------------------------------------
+// Name normalisation inside Zone
+// ---------------------------------------------------------------------------
+
+namespace {
+
+ZoneResourceRecord ARecord(const std::string& name, std::uint32_t ttl = 300) {
+    return { name, ZoneRecordType::A, CLASS_IN, ttl, ARData{} };
+}
+
+}  // namespace
+
+TEST_CASE("Zone normalises its origin") {
+    const Zone zone("Example.COM.");
+
+    CHECK(zone.GetOrigin() == "example.com");
+}
+
+TEST_CASE("Zone::Add stores the owner name in lower case") {
+    Zone zone("example.com");
+    zone.Add(ARecord("WWW.Example.COM"));
+
+    const auto& records = zone.Get("www.example.com");
+    REQUIRE(records.size() == 1);
+    CHECK(records[0].name == "www.example.com");
+}
+
+TEST_CASE("Zone::Add strips a trailing dot from the owner name") {
+    Zone zone("example.com");
+    zone.Add(ARecord("www.example.com."));
+
+    const auto& records = zone.Get("www.example.com");
+    REQUIRE(records.size() == 1);
+    CHECK(records[0].name == "www.example.com");
+}
+
+TEST_CASE("Zone::Get ignores case and a trailing dot") {
+    Zone zone("example.com");
+    zone.Add(ARecord("www.example.com"));
+
+    CHECK(zone.Get("www.example.com").size() == 1);
+    CHECK(zone.Get("WWW.EXAMPLE.COM").size() == 1);
+    CHECK(zone.Get("Www.Example.Com.").size() == 1);
+}
+
+TEST_CASE("Zone::Get returns nothing for an unknown name") {
+    Zone zone("example.com");
+    zone.Add(ARecord("www.example.com"));
+
+    CHECK(zone.Get("ftp.example.com").empty());
+    CHECK(zone.Get("FTP.Example.com").empty());
+    CHECK(zone.Get("").empty());
+}
+
+TEST_CASE("Zone::Add treats names that differ only in case as the same name") {
+    Zone zone("example.com");
+    zone.Add(ARecord("www.example.com"));
+    zone.Add(ARecord("WWW.example.com"));
+
+    CHECK(zone.Get("www.example.com").size() == 2);
+}
+
+TEST_CASE("Zone::Add applies the RRset TTL rule across different cases") {
+    Zone zone("example.com");
+    zone.Add(ARecord("www.example.com", 300));
+
+    CHECK_THROWS_WITH(zone.Add(ARecord("WWW.Example.com", 600)),
+        Catch::Matchers::ContainsSubstring("differs"));
+    CHECK_NOTHROW(zone.Add(ARecord("WWW.Example.com", 300)));
+}
+
+TEST_CASE("Zone::Add rejects a mixed-case name outside the zone") {
+    Zone zone("example.com");
+
+    CHECK_THROWS_WITH(zone.Add(ARecord("WWW.Other.COM")),
+        Catch::Matchers::ContainsSubstring("outside zone"));
+    CHECK_THROWS_WITH(zone.Add(ARecord("BadExample.com")),
+        Catch::Matchers::ContainsSubstring("outside zone"));
+}
+
+TEST_CASE("Zone::Add accepts an SOA written with different case") {
+    Zone zone("example.com");
+    zone.Add({ "Example.COM.", ZoneRecordType::SOA, CLASS_IN, 300,
+               SoaRData{ "ns.", "admin.", 1, 1, 1, 1, 1 } });
+
+    REQUIRE(zone.GetSoa().has_value());
+    CHECK(zone.GetSoa()->name == "example.com");
+    CHECK_NOTHROW(zone.Validate());
+}
+
+TEST_CASE("Zone::NameExists ignores case and a trailing dot") {
+    Zone zone("example.com");
+    zone.Add(ARecord("a.b.example.com"));
+
+    CHECK(zone.NameExists("A.B.Example.COM"));
+    CHECK(zone.NameExists("a.b.example.com."));
+    CHECK(zone.NameExists("B.EXAMPLE.COM"));     // empty non-terminal
+    CHECK(zone.NameExists("Example.Com"));       // the apex
+    CHECK_FALSE(zone.NameExists("C.Example.Com"));
+}
