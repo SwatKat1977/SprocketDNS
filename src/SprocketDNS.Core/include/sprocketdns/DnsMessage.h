@@ -95,6 +95,30 @@ struct DnsMessage {
     std::vector<DnsRecord> additional;
 };
 
+/*
+Every record in the answer, authority and additional sections has this form:
++--------------------------+
+| NAME (variable)          | owner name, same label format as a question
++ -------------------------+
+| TYPE (2 bytes)           | record type : 1 = A, 28 = AAAA ...
++ -------------------------+
+| CLASS (2 bytes)          | 1 = IN
++ -------------------------+
+| TTL (4 bytes)            | seconds, unsigned 32 - bit, big - endian
++ ------------------------ +
+| RDLENGTH (2 bytes)       | how many bytes of RDATA follow
++ ------------------------ +
+| RDATA (RDLENGTH)         | the record's data; its layout depends on TYPE
++ ------------------------ +
+
+03 77 77 77  07 65 78 61 6D 70 6C 65  03 63 6F 6D  00    NAME   (17 bytes)
+00 01                                                      TYPE   = A
+00 01                                                      CLASS  = IN
+00 00 01 2C                                                TTL    = 300
+00 04                                                      RDLENGTH = 4
+C0 00 02 01                                                RDATA  = 192.0.2.1
+*/
+
 }   // namespace sprocketDNS
 
 #endif  // DNSMESSAGE_H_
