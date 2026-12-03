@@ -153,6 +153,20 @@ void EncodeRData(ByteWriter& writer, const UnknownRData& data) {
     writer.WriteBytes(data.bytes);
 }
 
+void EncodeRData(ByteWriter& writer, const NameRData& data) {
+    EncodeName(writer, ToLabels(data.target));
+}
+
+void EncodeRData(ByteWriter& writer, const SoaRData& data) {
+    EncodeName(writer, ToLabels(data.mname));
+    EncodeName(writer, ToLabels(data.rname));
+    writer.WriteUInt32(data.serial);
+    writer.WriteUInt32(data.refresh);
+    writer.WriteUInt32(data.retry);
+    writer.WriteUInt32(data.expire);
+    writer.WriteUInt32(data.minimum);
+}
+
 void EncodeRecord(ByteWriter& writer, const DnsRecord& record) {
     // Encode the NAME field, which is the owner name of the record. This is
     // done using the same label format as a question.
@@ -177,9 +191,21 @@ void EncodeRecord(ByteWriter& writer, const DnsRecord& record) {
         break;
 
     case ZoneRecordType::NS:
+        EncodeRData(rdata, RequireData<NameRData>(record, "NS"));
+        break;
+
     case ZoneRecordType::CNAME:
+        EncodeRData(rdata, RequireData<NameRData>(record, "CNAME"));
+        break;
+
     case ZoneRecordType::SOA:
+        EncodeRData(rdata, RequireData<SoaRData>(record, "SOA"));
+        break;
+
     case ZoneRecordType::PTR:
+        EncodeRData(rdata, RequireData<NameRData>(record, "PTR"));
+        break;
+
     case ZoneRecordType::TXT:
         EncodeRData(rdata, RequireData<UnknownRData>(record, "Unknown"));
         break;

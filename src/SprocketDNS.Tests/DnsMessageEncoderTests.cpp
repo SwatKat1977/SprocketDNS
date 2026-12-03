@@ -585,7 +585,7 @@ TEST_CASE("EncodeRecord rejects record types it cannot encode yet") {
     ByteWriter writer;
 
     SECTION("a known type that is not supported yet") {
-        record.type = ZoneRecordType::NS;
+        record.type = ZoneRecordType::TXT;
         record.data = NameRData{ "ns.example.com" };
         CHECK_THROWS_AS(EncodeRecord(writer, record), DnsEncodeError);
     }
@@ -670,4 +670,44 @@ TEST_CASE("EncodeRecord writes unknown data for a type not yet supported") {
     REQUIRE(data != nullptr);
     CHECK(data->bytes == std::vector<std::uint8_t>{ 2, 'h', 'i' });
     CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("EncodeRecord writes an SOA record") {
+    DnsRecord record;
+    record.name = "test";
+    record.type = ZoneRecordType::SOA;
+    record.rrClass = qclass::IN;
+    record.ttl = 60;
+
+    SoaRData soa;
+    soa.mname = "ns.test";
+    soa.rname = "admin.test";
+    soa.serial = 1;
+    soa.refresh = 3600;
+    soa.retry = 600;
+    soa.expire = 86400;
+    soa.minimum = 60;
+    record.data = soa;
+
+    ByteWriter writer;
+    EncodeRecord(writer, record);
+
+    const std::vector<std::uint8_t> expected{
+        4, 't', 'e', 's', 't', 0,                       // NAME
+        0, 6,                                           // TYPE
+        0, 1,                                           // CLASS
+        0, 0, 0, 60,                                    // TTL
+        0, 41,                                          // RDLENGTH
+        2, 'n', 's', 4, 't', 'e', 's', 't', 0,          // MNAME
+        5, 'a', 'd', 'm', 'i', 'n',
+        4, 't', 'e', 's', 't', 0,                       // RNAME
+        0, 0, 0, 1,                                     // SERIAL
+        0, 0, 0x0E, 0x10,                               // REFRESH
+        0, 0, 0x02, 0x58,                               // RETRY
+        0, 0x01, 0x51, 0x80,                            // EXPIRE
+        0, 0, 0, 60 };                                  // MINIMUM
+
+    const auto written = writer.Data();
+    CHECK(std::vector<std::uint8_t>(written.begin(), written.end()) ==
+        expected);
 }

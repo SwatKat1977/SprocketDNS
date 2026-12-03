@@ -67,13 +67,29 @@ struct MxRData {
     bool operator==(const MxRData&) const = default;
 };
 
-// One type for CNAME, NS and PTR, like C#'s NameRData
-// (rename your existing CNameRData; the record's type says which it is).
+// One type for CNAME, NS and PTR.
 struct NameRData {
     std::string target;
     bool operator==(const NameRData&) const = default;
 };
 
+/*
+ +--------------------------------------------+
+ | MNAME     primary name server (a name)     |  variable length
+ +--------------------------------------------+
+ | RNAME     admin's mailbox (a name)         |  variable length
+ +----------+----------+----------+-----------+
+ |               SERIAL                       |  4 bytes
+ +--------------------------------------------+
+ |               REFRESH                      |  4 bytes
+ +--------------------------------------------+
+ |               RETRY                        |  4 bytes
+ +--------------------------------------------+
+ |               EXPIRE                       |  4 bytes
+ +--------------------------------------------+
+ |               MINIMUM                      |  4 bytes
+ +--------------------------------------------+
+*/
 struct SoaRData {
     std::string   mname;
     std::string   rname;
