@@ -22,6 +22,7 @@
 #ifndef DNSNAME_H_
 #define DNSNAME_H_
 
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -30,8 +31,8 @@
 
 namespace sprocketDNS {
 
-constexpr uint32_t MAX_DNS_NAME_LENGTH = 253;
-constexpr uint32_t MAX_DNS_LABEL_LENGTH = 63;
+constexpr std::uint32_t MAX_DNS_NAME_LENGTH = 253;
+constexpr std::uint32_t MAX_DNS_LABEL_LENGTH = 63;
 
 
 class DnsName {

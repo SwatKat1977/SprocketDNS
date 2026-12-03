@@ -49,6 +49,12 @@
     <ClInclude Include="include\sprocketdns\SprocketDNSVersion.h">
       <Filter>includes</Filter>
     </ClInclude>
+    <ClInclude Include="include\sprocketdns\Responder.h">
+      <Filter>includes</Filter>
+    </ClInclude>
+    <ClInclude Include="include\sprocketdns\ZoneLoader.h">
+      <Filter>includes</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Logging.cpp">
@@ -79,6 +85,9 @@
       <Filter>includes</Filter>
     </ClCompile>
     <ClCompile Include="src\ZoneStore.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ZoneLoader.cpp">
       <Filter>src</Filter>
     </ClCompile>
   </ItemGroup>
