@@ -13,7 +13,7 @@ TEST_CASE("ServiceConfig has safe defaults") {
     const ServiceConfig config;
 
     CHECK(config.listenAddress == "127.0.0.1");
-    CHECK(config.port == 5353);
+    CHECK(config.port == 15353);
     CHECK(config.zoneFiles.empty());
     CHECK(config.zoneFilesDirectory.empty());
     CHECK_FALSE(config.diagnostics.logToFile);

@@ -89,7 +89,7 @@ One `ServiceConfig` struct (in the Service) holds the final values:
 ```cpp
 struct ServiceConfig {
     std::string listenAddress = "127.0.0.1";
-    std::uint16_t port = 5353;
+    std::uint16_t port = 15353;
     std::vector<std::string> zoneFiles;
     std::string zoneFilesDirectory;
     DiagnosticSettings diagnostics;      // console and file logging
@@ -97,8 +97,8 @@ struct ServiceConfig {
 ```
 
 The defaults are safe for development: loopback only, and a port that needs no
-privileges. Production uses `--port 53` and a LAN address. (5353 is also used
-by mDNS, so pick another port if that gets in the way.)
+privileges. Production uses `--port 53` and a LAN address. (5353 is avoided as
+a default: it is the mDNS port, which other software often already holds.)
 
 Options: `--zone FILE` (repeatable), `--zone-dir DIR` (once), `--listen`,
 `--port`, `--log-file`, `--log-level`, `--version`, `--help`. At least one of

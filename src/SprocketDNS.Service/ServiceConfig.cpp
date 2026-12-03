@@ -75,7 +75,7 @@ std::string UsageText() {
         "  --zone-dir DIR     Serve every .zone file in DIR. At least one of\n"
         "                     --zone or --zone-dir is required.\n"
         "  --listen ADDRESS   Address to listen on (default 127.0.0.1)\n"
-        "  --port PORT        UDP port to listen on (default 5353; use 53\n"
+        "  --port PORT        UDP port to listen on (default 15353; use 53\n"
         "                     for production, which needs extra privileges)\n"
         "  --log-file FILE    Also write the log to FILE\n"
         "  --log-level LEVEL  debug, info, warning or error (default info)\n"

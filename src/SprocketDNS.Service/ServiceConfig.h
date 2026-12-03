@@ -39,7 +39,7 @@ struct ServiceConfig {
 
     // A high port for development: 53 needs root (or CAP_NET_BIND_SERVICE)
     // on Linux. Use --port 53 in production.
-    std::uint16_t port = 5353;
+    std::uint16_t port = 15353;
 
     // Zone files to serve (BIND format).
     std::vector<std::string> zoneFiles;
