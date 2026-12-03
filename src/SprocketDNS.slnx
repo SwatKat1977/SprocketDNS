@@ -4,5 +4,6 @@
   </Configurations>
   <Project Path="learning/learning.vcxproj" Id="94384737-bd6b-4617-a128-a858655c3cf1" />
   <Project Path="SprocketDNS.Core/SprocketDNS.Core.vcxproj" Id="74a20196-a17a-4575-bc81-9f91b756d8e3" />
+  <Project Path="SprocketDNS.Service/SprocketDNS.Service.vcxproj" Id="f3feca71-d9aa-47f9-9af8-f4c70d032c16" />
   <Project Path="SprocketDNS.Tests/SprocketDNS.Tests.vcxproj" Id="895c1b63-bc45-4dc2-8bf6-0fb2f9a7d349" />
 </Solution>
