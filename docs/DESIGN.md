@@ -147,9 +147,10 @@ Each source only overwrites the fields it actually sets.
 1. `Responder` interface and this note. (done)
 2. Service: arguments, zone loading, shutdown, `UdpSocket` and the receive
    loop. (done; builds and passes its tests on Windows and Linux)
-3. Encoder: header, name, question, A and AAAA records, `EncodeMessage`. (in
-   progress: still needed before the `Responder` are SOA records, writing
-   `UnknownRData` back, and the authority and additional sections)
+3. Encoder: header, name, question, resource records (A, AAAA, NS, CNAME, PTR,
+   SOA, TXT and unknown data) and all message sections. (first pass done;
+   names are not compressed, and the decoder still returns NS, CNAME, PTR, SOA
+   and TXT as `UnknownRData`)
 4. `Responder` implementation and tests (the reply policy table).
 5. TCP fallback; EDNS payload size.
 6. Future Features: multiple worker threads; zone reload; config file.
