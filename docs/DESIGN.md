@@ -136,14 +136,20 @@ Each source only overwrites the fields it actually sets.
   `.vcxproj` and `.filters` files as well.
 - Console application first. A Windows service wrapper or a systemd unit can
   come later without changing the layers above.
+- GitHub Actions (`.github/workflows/ci.yml`) runs on pull requests and on
+  pushes to `main`. It builds with CMake and runs the tests on Linux and
+  Windows, in Debug and Release, and runs `cpplint` on Core and Service.
+- CI does not build the `.vcxproj` files, so a new source file must be added to
+  both CMake and the Visual Studio project.
 
 ## Order of work
 
 1. `Responder` interface and this note. (done)
 2. Service: arguments, zone loading, shutdown, `UdpSocket` and the receive
-   loop. (done on Windows; not yet built on Linux)
+   loop. (done; builds and passes its tests on Windows and Linux)
 3. Encoder: header, name, question, A and AAAA records, `EncodeMessage`. (in
-   progress: authority and additional records are not written yet)
+   progress: still needed before the `Responder` are SOA records, writing
+   `UnknownRData` back, and the authority and additional sections)
 4. `Responder` implementation and tests (the reply policy table).
 5. TCP fallback; EDNS payload size.
 6. Future Features: multiple worker threads; zone reload; config file.
