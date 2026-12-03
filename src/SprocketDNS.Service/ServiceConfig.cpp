@@ -60,7 +60,8 @@ std::optional<Severity> ParseSeverity(const std::string& text) {
 
 bool TakesValue(const std::string& name) {
     return name == "--listen" || name == "--port" || name == "--zone" ||
-           name == "--zone-dir" || name == "--log-file" || name == "--log-level";
+           name == "--zone-dir" || name == "--log-file" ||
+           name == "--log-level";
 }
 
 }  // namespace
