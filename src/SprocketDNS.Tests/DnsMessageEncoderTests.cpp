@@ -626,3 +626,48 @@ TEST_CASE("EncodeMessage writes answer records after the questions") {
     CHECK(bytes[bytes.size() - 4] == 192);
     CHECK(bytes[bytes.size() - 1] == 1);
 }
+
+TEST_CASE("EncodeRecord round-trips a record with unknown data") {
+    DnsRecord record;
+    record.name = "www.example.com";
+    record.type = static_cast<ZoneRecordType>(99);
+    record.rrClass = qclass::IN;
+    record.ttl = 3600;
+    record.data = UnknownRData{ { 0xDE, 0xAD, 0xBE, 0xEF } };
+
+    ByteWriter writer;
+    EncodeRecord(writer, record);
+
+    ByteReader reader(writer.Data());
+    const DnsRecord decoded = DecodeRecord(reader);
+
+    CHECK(decoded.name == record.name);
+    CHECK(decoded.type == record.type);
+    CHECK(decoded.rrClass == record.rrClass);
+    CHECK(decoded.ttl == record.ttl);
+
+    const auto* data = std::get_if<UnknownRData>(&decoded.data);
+    REQUIRE(data != nullptr);
+    CHECK(data->bytes == std::vector<std::uint8_t>{ 0xDE, 0xAD, 0xBE, 0xEF });
+    CHECK(reader.Remaining() == 0);
+}
+
+TEST_CASE("EncodeRecord writes unknown data for a type not yet supported") {
+    DnsRecord record;
+    record.name = "example.com";
+    record.type = ZoneRecordType::TXT;
+    record.rrClass = qclass::IN;
+    record.ttl = 60;
+    record.data = UnknownRData{ { 2, 'h', 'i' } };
+
+    ByteWriter writer;
+    EncodeRecord(writer, record);
+
+    ByteReader reader(writer.Data());
+    const DnsRecord decoded = DecodeRecord(reader);
+
+    const auto* data = std::get_if<UnknownRData>(&decoded.data);
+    REQUIRE(data != nullptr);
+    CHECK(data->bytes == std::vector<std::uint8_t>{ 2, 'h', 'i' });
+    CHECK(reader.Remaining() == 0);
+}

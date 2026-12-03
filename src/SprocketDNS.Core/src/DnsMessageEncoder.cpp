@@ -149,6 +149,10 @@ void EncodeRData(ByteWriter& writer, const AaaaRData& data) {
     writer.WriteBytes(data.address);
 }
 
+void EncodeRData(ByteWriter& writer, const UnknownRData& data) {
+    writer.WriteBytes(data.bytes);
+}
+
 void EncodeRecord(ByteWriter& writer, const DnsRecord& record) {
     // Encode the NAME field, which is the owner name of the record. This is
     // done using the same label format as a question.
@@ -177,14 +181,15 @@ void EncodeRecord(ByteWriter& writer, const DnsRecord& record) {
     case ZoneRecordType::SOA:
     case ZoneRecordType::PTR:
     case ZoneRecordType::TXT:
-        throw DnsEncodeError("Unsupported record type");
+        EncodeRData(rdata, RequireData<UnknownRData>(record, "Unknown"));
+        break;
 
     case ZoneRecordType::AAAA:
         EncodeRData(rdata, RequireData<AaaaRData>(record, "AAAA"));
         break;
 
     default:
-        throw DnsEncodeError("Unsupported record type");
+        EncodeRData(rdata, RequireData<UnknownRData>(record, "Unknown"));
     }
 
     // Write the RDLENGTH field, which is the length of the RDATA field in
