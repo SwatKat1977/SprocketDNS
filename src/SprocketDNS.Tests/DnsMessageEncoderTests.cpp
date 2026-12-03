@@ -652,26 +652,6 @@ TEST_CASE("EncodeRecord round-trips a record with unknown data") {
     CHECK(reader.Remaining() == 0);
 }
 
-TEST_CASE("EncodeRecord writes unknown data for a type not yet supported") {
-    DnsRecord record;
-    record.name = "example.com";
-    record.type = ZoneRecordType::TXT;
-    record.rrClass = qclass::IN;
-    record.ttl = 60;
-    record.data = UnknownRData{ { 2, 'h', 'i' } };
-
-    ByteWriter writer;
-    EncodeRecord(writer, record);
-
-    ByteReader reader(writer.Data());
-    const DnsRecord decoded = DecodeRecord(reader);
-
-    const auto* data = std::get_if<UnknownRData>(&decoded.data);
-    REQUIRE(data != nullptr);
-    CHECK(data->bytes == std::vector<std::uint8_t>{ 2, 'h', 'i' });
-    CHECK(reader.Remaining() == 0);
-}
-
 TEST_CASE("EncodeRecord writes an SOA record") {
     DnsRecord record;
     record.name = "test";
@@ -711,3 +691,80 @@ TEST_CASE("EncodeRecord writes an SOA record") {
     CHECK(std::vector<std::uint8_t>(written.begin(), written.end()) ==
         expected);
 }
+
+TEST_CASE("EncodeRecord writes a TXT record with two strings") {
+    DnsRecord record;
+    record.name = "a";
+    record.type = ZoneRecordType::TXT;
+    record.rrClass = qclass::IN;
+    record.ttl = 60;
+    record.data = TxtRData{ { "hi", "there" } };
+
+    ByteWriter writer;
+    EncodeRecord(writer, record);
+
+    const std::vector<std::uint8_t> expected{
+        1, 'a', 0,                                  // NAME
+        0, 16,                                      // TYPE
+        0, 1,                                       // CLASS
+        0, 0, 0, 60,                                // TTL
+        0, 9,                                       // RDLENGTH
+        2, 'h', 'i',
+        5, 't', 'h', 'e', 'r', 'e' };
+
+    const auto written = writer.Data();
+    CHECK(std::vector<std::uint8_t>(written.begin(), written.end()) ==
+        expected);
+}
+
+TEST_CASE("EncodeRecord checks TXT string limits") {
+    DnsRecord record;
+    record.name = "a";
+    record.type = ZoneRecordType::TXT;
+    record.rrClass = qclass::IN;
+    record.ttl = 60;
+    ByteWriter writer;
+
+    SECTION("255 bytes is allowed") {
+        record.data = TxtRData{ { std::string(255, 'x') } };
+        CHECK_NOTHROW(EncodeRecord(writer, record));
+    }
+
+    SECTION("256 bytes is too long") {
+        record.data = TxtRData{ { std::string(256, 'x') } };
+        CHECK_THROWS_AS(EncodeRecord(writer, record), DnsEncodeError);
+    }
+
+    SECTION("at least one string is needed") {
+        record.data = TxtRData{};
+        CHECK_THROWS_AS(EncodeRecord(writer, record), DnsEncodeError);
+    }
+}
+
+TEST_CASE("EncodeRecord writes NS, CNAME and PTR records") {
+    for (const auto type : { ZoneRecordType::NS, ZoneRecordType::CNAME,
+                             ZoneRecordType::PTR }) {
+        DnsRecord record;
+        record.name = "a";
+        record.type = type;
+        record.rrClass = qclass::IN;
+        record.ttl = 60;
+        record.data = NameRData{ "ns.test" };
+
+        ByteWriter writer;
+        EncodeRecord(writer, record);
+
+        const std::vector<std::uint8_t> expected{
+            1, 'a', 0,                                  // NAME
+            0, static_cast<std::uint8_t>(type),         // TYPE
+            0, 1,                                       // CLASS
+            0, 0, 0, 60,                                // TTL
+            0, 9,                                       // RDLENGTH
+            2, 'n', 's', 4, 't', 'e', 's', 't', 0 };    // target
+
+        const auto written = writer.Data();
+        CHECK(std::vector<std::uint8_t>(written.begin(), written.end()) ==
+            expected);
+    }
+}
+

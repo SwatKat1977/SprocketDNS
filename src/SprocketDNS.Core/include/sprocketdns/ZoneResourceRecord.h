@@ -50,14 +50,6 @@ struct AaaaRData {
     bool operator==(const AaaaRData&) const = default;
 };
 
-// CNameRData represents the resource data (RDATA) for a CNAME record, which
-// contains a canonical name (target) that the record points to.
-struct CNameRData {
-    std::string target;
-
-bool operator==(const CNameRData&) const = default;
-};
-
 // MxRecordData represents the resource data (RDATA) for an MX record, which
 // contains a preference value and an exchange domain name.
 struct MxRData {
@@ -115,9 +107,8 @@ struct UnknownRData {
 };
 
 // Abstract record RData;
-using RData = std::variant<
-ARData, AaaaRData, CNameRData, MxRData, NameRData, TxtRData, SoaRData,
-UnknownRData>;
+using RData = std::variant<ARData, AaaaRData, MxRData, NameRData, TxtRData,
+SoaRData, UnknownRData>;
 
 // ZoneResourceRecord represents a DNS zone resource record, which contains th
 // owner name, record type, class, time-to-live (TTL), and resource data
