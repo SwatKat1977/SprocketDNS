@@ -1,0 +1,149 @@
+# SprocketDNS design notes
+
+A lightweight authoritative DNS server. Linux is the main target, and it must
+also build and run on Windows (developed in Visual Studio).
+
+This note records decisions so they do not have to be rediscovered. Change it
+when a decision changes.
+
+## Layers
+
+| Layer | Project | Job | Uses the network? |
+|---|---|---|---|
+| Codec | Core | bytes <-> `DnsMessage` (`DecodeMessage`, `EncodeMessage`) | no |
+| Zones | Core | `Zone`, `ZoneStore`, zone file parser, `ZoneLoader` | no |
+| Responder | Core | request bytes + `ZoneStore` -> response bytes, all DNS policy | no |
+| Transport | Service | `UdpSocket`, and `RunUdpServer`: receive, call a handler, send | yes |
+| Host | Service | `main`: `ServiceConfig`, logging, load zones, start transport, shutdown | yes |
+
+Core never opens a socket, and knows nothing about the program around it (no
+command line, no signals). Everything with DNS meaning lives in Core and can be
+unit-tested with plain byte arrays. The Service project is deliberately thin.
+
+The Service is an executable, so the test project compiles the Service source
+files it tests directly (everything except `main` and `Shutdown.cpp`).
+
+## Responder
+
+Not implemented yet; `Responder.h` defines the interface. Until it is, the
+service decodes each request, logs it at debug level (`DescribeRequest`) and
+sends nothing back.
+
+`Responder::Respond(request) -> std::optional<std::vector<uint8_t>>`
+
+- `nullopt` means "send nothing".
+- It is `const` and keeps no state between calls.
+- Reply policy is the table in `Responder.h`. In short: too short or already a
+  response is dropped; malformed is FORMERR; unknown opcode is NOTIMP; a name
+  outside every hosted zone is REFUSED; a name inside a zone is answered
+  authoritatively (NOERROR or NXDOMAIN, with the SOA in authority when there
+  is no answer).
+- Replies echo the ID and RD flag, and echo the question exactly (label case
+  preserved).
+- Zone lookup: `ZoneStore::FindZone` returns the zone with the longest origin
+  that is a whole-label suffix of the name. `badexample.com` is not inside
+  `example.com`. A miss means we are not authoritative, so REFUSED.
+- Names are case-insensitive. `Zone` and `ZoneStore` normalise (lower case, one
+  trailing dot removed), so callers pass names straight through.
+
+## Threading
+
+Start single-threaded; make it easy to go multi-threaded later.
+
+A server that answers from memory is cheap per query, so one thread handles a
+very large rate. The usual cause of loss under bursts is the kernel receive
+buffer, so set a larger `SO_RCVBUF`.
+
+Rules that keep the later change small:
+
+1. `Responder` is stateless and `const`; no globals or mutable statics.
+2. Zones are read-only once the server is running.
+3. Logging is thread-safe (the spdlog sinks used are the `_mt` ones).
+
+Going multi-threaded then means N worker threads each calling `recvfrom` on
+the same socket (safe for UDP on Linux and Windows), each sharing one
+`Responder`. Zone reload = build a new `ZoneStore` and `Responder`, then swap
+which one the workers use (for example with an atomic `shared_ptr`).
+
+## Transport
+
+- Phase 1: UDP only.
+- Phase 2: TCP fallback. Clients retry over TCP when a UDP reply has TC set.
+  It reuses the same `Responder`, with a larger `maxResponseSize`.
+- A small `UdpSocket` class hides the platform. Only its `.cpp` contains the
+  socket `#ifdef _WIN32` code (Winsock `WSAStartup`/`closesocket`/`SOCKET`
+  versus POSIX file descriptors). Nothing else in the Service may include
+  platform socket headers.
+- The socket is non-blocking and waits with `poll`/`WSAPoll`. Errors that
+  concern one client (such as Windows' `WSAECONNRESET` after a reply to a
+  closed port) are ignored; failure of the socket itself stops the server.
+- The loop receives into a 65535 byte buffer, so no request is cut short. An
+  exception while handling one request is logged and the loop carries on.
+- EDNS: OPT records already decode (as `UnknownRData`). Honouring the client's
+  UDP payload size is a later change, via `ResponderOptions::maxResponseSize`.
+
+## Configuration
+
+One `ServiceConfig` struct (in the Service) holds the final values:
+
+```cpp
+struct ServiceConfig {
+    std::string listenAddress = "127.0.0.1";
+    std::uint16_t port = 15353;
+    std::vector<std::string> zoneFiles;
+    std::string zoneFilesDirectory;
+    DiagnosticSettings diagnostics;      // console and file logging
+};
+```
+
+The defaults are safe for development: loopback only, and a port that needs no
+privileges. Production uses `--port 53` and a LAN address. (5353 is avoided as
+a default: it is the mDNS port, which other software often already holds.)
+
+Options: `--zone FILE` (repeatable), `--zone-dir DIR` (once), `--listen`,
+`--port`, `--log-file`, `--log-level`, `--version`, `--help`. At least one of
+`--zone` or `--zone-dir` is required.
+
+Zone loading rules:
+
+- `--zone-dir` takes the files ending `.zone` directly in the directory, sorted
+  by name. Subdirectories and hidden files are ignored.
+- Loading is all or nothing. A missing directory, an empty one, a bad file or
+  the same zone twice stops the server from starting.
+
+Precedence, lowest to highest: built-in defaults, config file, command line.
+Each source only overwrites the fields it actually sets.
+
+- v1: command-line arguments only.
+- Later: a simple `key = value` config file as one more filler of the struct.
+  Do not copy Bind's `named.conf` grammar.
+
+## Shutdown
+
+- `SIGINT` and `SIGTERM` (the latter is what systemd sends) set one
+  `std::atomic<bool>` stop flag, and nothing else. The handler must not log,
+  close files or free memory.
+- The receive loop waits at most 500 ms for a request and checks the flag each
+  time round. A blocking `recvfrom` is not reliably interrupted by Ctrl+C,
+  especially on Windows.
+- When the loop exits, the socket closes (RAII) and `main` calls
+  `spdlog::shutdown()` to flush and close the log files.
+
+## Platforms and build
+
+- CMake is the build the Linux target uses. Visual Studio can open the CMake
+  project directly, which would remove the need to register every file in the
+  `.vcxproj` and `.filters` files as well.
+- Console application first. A Windows service wrapper or a systemd unit can
+  come later without changing the layers above.
+
+## Order of work
+
+1. `Responder` interface and this note. (done)
+2. Service: arguments, zone loading, shutdown, `UdpSocket` and the receive
+   loop. (done on Windows; not yet built on Linux)
+3. Encoder: header, name, question, A and AAAA records, `EncodeMessage`. (in
+   progress: authority and additional records are not written yet)
+4. `Responder` implementation and tests (the reply policy table).
+5. TCP fallback; EDNS payload size.
+6. Future Features: multiple worker threads; zone reload; config file.

@@ -36,6 +36,7 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
 add_subdirectory(src/SprocketDNS.Core)
+add_subdirectory(src/SprocketDNS.Service)
 
 option(SPROCKETDNS_BUILD_LEARNING
     "Build the temporary 'learning' scratch project" OFF)

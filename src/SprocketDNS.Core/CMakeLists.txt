@@ -6,6 +6,7 @@ add_library(SprocketDNS.Core STATIC
     src/Logging.cpp
     src/StringUtils.cpp
     src/Zone.cpp
+    src/ZoneLoader.cpp
     src/ZoneParser.cpp
     src/ZoneStore.cpp)
 
@@ -32,6 +33,9 @@ if(WIN32)
 endif()
 
 if(MSVC)
+    # The bundled spdlog/fmt headers need /utf-8, and so does anything that
+    # includes them, hence PUBLIC.
+    target_compile_options(SprocketDNS.Core PUBLIC /utf-8)
     target_compile_options(SprocketDNS.Core PRIVATE /W3 /permissive-)
 else()
     target_compile_options(SprocketDNS.Core PRIVATE -Wall -Wextra)
