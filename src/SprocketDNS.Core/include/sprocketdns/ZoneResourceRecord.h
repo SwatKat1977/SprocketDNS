@@ -50,14 +50,6 @@ struct AaaaRData {
     bool operator==(const AaaaRData&) const = default;
 };
 
-// CNameRData represents the resource data (RDATA) for a CNAME record, which
-// contains a canonical name (target) that the record points to.
-struct CNameRData {
-    std::string target;
-
-bool operator==(const CNameRData&) const = default;
-};
-
 // MxRecordData represents the resource data (RDATA) for an MX record, which
 // contains a preference value and an exchange domain name.
 struct MxRData {
@@ -67,13 +59,29 @@ struct MxRData {
     bool operator==(const MxRData&) const = default;
 };
 
-// One type for CNAME, NS and PTR, like C#'s NameRData
-// (rename your existing CNameRData; the record's type says which it is).
+// One type for CNAME, NS and PTR.
 struct NameRData {
     std::string target;
     bool operator==(const NameRData&) const = default;
 };
 
+/*
+ +--------------------------------------------+
+ | MNAME     primary name server (a name)     |  variable length
+ +--------------------------------------------+
+ | RNAME     admin's mailbox (a name)         |  variable length
+ +----------+----------+----------+-----------+
+ |               SERIAL                       |  4 bytes
+ +--------------------------------------------+
+ |               REFRESH                      |  4 bytes
+ +--------------------------------------------+
+ |               RETRY                        |  4 bytes
+ +--------------------------------------------+
+ |               EXPIRE                       |  4 bytes
+ +--------------------------------------------+
+ |               MINIMUM                      |  4 bytes
+ +--------------------------------------------+
+*/
 struct SoaRData {
     std::string   mname;
     std::string   rname;
@@ -99,9 +107,8 @@ struct UnknownRData {
 };
 
 // Abstract record RData;
-using RData = std::variant<
-ARData, AaaaRData, CNameRData, MxRData, NameRData, TxtRData, SoaRData,
-UnknownRData>;
+using RData = std::variant<ARData, AaaaRData, MxRData, NameRData, TxtRData,
+SoaRData, UnknownRData>;
 
 // ZoneResourceRecord represents a DNS zone resource record, which contains th
 // owner name, record type, class, time-to-live (TTL), and resource data
