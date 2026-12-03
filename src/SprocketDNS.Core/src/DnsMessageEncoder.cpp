@@ -266,6 +266,14 @@ std::vector<std::uint8_t> EncodeMessage(const DnsMessage& msg) {
         EncodeRecord(writer, answer);
     }
 
+    for (const auto& answer : msg.authority) {
+        EncodeRecord(writer, answer);
+    }
+
+    for (const auto& answer : msg.additional) {
+        EncodeRecord(writer, answer);
+    }
+
     return writer.Release();
 }
 

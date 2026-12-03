@@ -768,3 +768,51 @@ TEST_CASE("EncodeRecord writes NS, CNAME and PTR records") {
     }
 }
 
+TEST_CASE("EncodeMessage round-trips all three record sections") {
+    const auto makeRecord = [](const std::string& name, std::uint8_t last) {
+        DnsRecord record;
+        record.name = name;
+        record.type = ZoneRecordType::A;
+        record.rrClass = qclass::IN;
+        record.ttl = 60;
+        record.data = ARData{ { 10, 0, 0, last } };
+        return record;
+        };
+
+    DnsMessage message;
+    message.answers = { makeRecord("answer.test", 1) };
+    message.authority = { makeRecord("authority.test", 2) };
+    message.additional = { makeRecord("additional.test", 3) };
+
+    const auto bytes = EncodeMessage(message);
+    const DecodeResult result = DecodeMessage(bytes);
+
+    REQUIRE(result.status == DecodeStatus::Ok);
+    REQUIRE(result.message.answers.size() == 1);
+    REQUIRE(result.message.authority.size() == 1);
+    REQUIRE(result.message.additional.size() == 1);
+    CHECK(result.message.answers[0].name == "answer.test");
+    CHECK(result.message.authority[0].name == "authority.test");
+    CHECK(result.message.additional[0].name == "additional.test");
+}
+
+TEST_CASE("EncodeMessage writes an SOA in authority with no answers") {
+    DnsRecord record;
+    record.name = "test";
+    record.type = ZoneRecordType::SOA;
+    record.rrClass = qclass::IN;
+    record.ttl = 60;
+    record.data = SoaRData{ "ns.test", "admin.test", 1, 3600, 600, 86400, 60 };
+
+    DnsMessage message;
+    message.authority = { record };
+
+    const auto bytes = EncodeMessage(message);
+    const DecodeResult result = DecodeMessage(bytes);
+
+    REQUIRE(result.status == DecodeStatus::Ok);
+    CHECK(result.message.answers.empty());
+    REQUIRE(result.message.authority.size() == 1);
+    CHECK(result.message.authority[0].type == ZoneRecordType::SOA);
+    CHECK(result.message.authority[0].name == "test");
+}
