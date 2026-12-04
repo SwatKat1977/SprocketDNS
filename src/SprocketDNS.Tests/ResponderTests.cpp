@@ -90,3 +90,11 @@ TEST_CASE("Responder echoes an unassigned opcode in its NOTIMP reply") {
     CHECK((*reply)[2] == 0x98);            // response bit, opcode 3
     CHECK(((*reply)[3] & 0x0F) == 4);      // NOTIMP
 }
+
+TEST_CASE("Responder does not answer a standard query yet") {
+    const ZoneStore zones;
+    const Responder responder(zones);
+
+    // TODO: expect a real reply once queries are answered.
+    CHECK_FALSE(responder.Respond(Header(0x00, 0)).has_value());
+}
