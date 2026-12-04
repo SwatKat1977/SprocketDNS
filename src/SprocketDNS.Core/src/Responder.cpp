@@ -76,6 +76,20 @@ Responder::Responder(const ZoneStore& zones, ResponderOptions options):
         return MakeHeaderReply(result.message.header, ResponseCode::NotImp);
     }
 
+    // +-----------+-----------+-------------------------------------------+
+    // | Question  |           |                                           |
+    // | count     | Reply     | Why                                       |
+    // +-----------+-----------+-------------------------------------------+
+    // | 0         | FORMERR   | There's nothing to answer.                |
+    // | 1         | carry on  | The normal case                           |
+    // | 2 or more | FORMERR   | One reply code can't describe several     |
+    // |                       | answers, and RFC 9619 requires FORMERR    |
+    // |                       | for this in a standard query.             |
+    // +-----------+-----------+-------------------------------------------+
+    if (result.message.header.questionCount != 1) {
+        return MakeHeaderReply(result.message.header, ResponseCode::FormErr);
+    }
+
     // TODO(SprocketDNS): Implement the actual response logic here, including
     // querying the ZoneStore and constructing a response message.
     return std::nullopt;

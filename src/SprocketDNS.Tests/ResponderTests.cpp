@@ -4,17 +4,29 @@
 #include "Responder.h"
 #include "ZoneStore.h"
 #include "DnsMessageDecoder.h"
+#include "DnsMessageEncoder.h"
 
 using namespace sprocketDNS;
 
 namespace {
 
-    // A 12 byte header: id 0x1234, the given flags byte and question count.
-    std::vector<std::uint8_t> Header(std::uint8_t flags,
-        std::uint8_t questionCount) {
-        return { 0x12, 0x34, flags, 0x00, 0x00, questionCount,
-                 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
-    }
+// A 12 byte header: id 0x1234, the given flags byte and question count.
+std::vector<std::uint8_t> Header(std::uint8_t flags,
+    std::uint8_t questionCount) {
+    return { 0x12, 0x34, flags, 0x00, 0x00, questionCount,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+}
+
+// An encoded standard query with `count` identical questions.
+std::vector<std::uint8_t> Query(std::size_t count) {
+    DnsQuestion question;
+    question.qName = { "www", "example", "com" };
+
+    DnsMessage message;
+    message.header.id = 0x1234;
+    message.questions.assign(count, question);
+    return EncodeMessage(message);
+}
 
 }  // namespace
 
@@ -96,5 +108,18 @@ TEST_CASE("Responder does not answer a standard query yet") {
     const Responder responder(zones);
 
     // TODO: expect a real reply once queries are answered.
-    CHECK_FALSE(responder.Respond(Header(0x00, 0)).has_value());
+    CHECK_FALSE(responder.Respond(Query(1)).has_value());
+}
+
+TEST_CASE("Responder replies FORMERR unless there is exactly one question") {
+    const ZoneStore zones;
+    const Responder responder(zones);
+
+    for (const auto& request : { Query(0), Query(2) }) {
+        const auto reply = responder.Respond(request);
+        REQUIRE(reply.has_value());
+
+        const DecodeResult result = DecodeMessage(*reply);
+        CHECK(result.message.header.responseCode == ResponseCode::FormErr);
+    }
 }
