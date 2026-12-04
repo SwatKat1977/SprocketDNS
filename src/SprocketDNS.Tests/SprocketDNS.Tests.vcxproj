@@ -155,6 +155,7 @@
     <ClCompile Include="..\SprocketDNS.Service\UdpServer.cpp" />
     <ClCompile Include="..\SprocketDNS.Service\UdpSocket.cpp" />
     <ClCompile Include="QueryLogTests.cpp" />
+    <ClCompile Include="ResponderTests.cpp" />
     <ClCompile Include="ServiceConfigTests.cpp" />
     <ClCompile Include="UdpServerTests.cpp" />
     <ClCompile Include="UdpSocketTests.cpp" />

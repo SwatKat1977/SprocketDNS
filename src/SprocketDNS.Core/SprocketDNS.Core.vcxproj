@@ -175,6 +175,7 @@
     <ClCompile Include="src\DnsMessageDecoder.cpp" />
     <ClCompile Include="src\DnsMessageEncoder.cpp" />
     <ClCompile Include="src\Logging.cpp" />
+    <ClCompile Include="src\Responder.cpp" />
     <ClCompile Include="src\StringUtils.cpp" />
     <ClCompile Include="src\Zone.cpp" />
     <ClCompile Include="src\ZoneLoader.cpp" />
