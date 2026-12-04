@@ -3,9 +3,9 @@
 #include "catch2/catch_amalgamated.hpp"
 #include "Responder.h"
 #include "ZoneStore.h"
+#include "DnsMessageDecoder.h"
 
-using sprocketDNS::Responder;
-using sprocketDNS::ZoneStore;
+using namespace sprocketDNS;
 
 namespace {
 
@@ -48,4 +48,45 @@ TEST_CASE("Responder drops a malformed response") {
 
     // Promises one question, but there are no question bytes.
     CHECK_FALSE(responder.Respond(Header(0x80, 1)).has_value());
+}
+
+TEST_CASE("Responder replies FORMERR to a malformed query") {
+    const ZoneStore zones;
+    const Responder responder(zones);
+
+    const auto reply = responder.Respond(Header(0x01, 1));
+    REQUIRE(reply.has_value());
+
+    const DecodeResult result = DecodeMessage(*reply);
+    REQUIRE(result.status == DecodeStatus::Ok);
+    CHECK(result.message.header.id == 0x1234);
+    CHECK(result.message.header.isResponse);
+    CHECK(result.message.header.recursionDesired);
+    CHECK(result.message.header.responseCode == ResponseCode::FormErr);
+    CHECK(result.message.header.questionCount == 0);
+}
+
+TEST_CASE("Responder replies NOTIMP to an opcode it does not handle") {
+    const ZoneStore zones;
+    const Responder responder(zones);
+
+    // 0x10 is Status, which the decoder accepts.
+    const auto reply = responder.Respond(Header(0x10, 0));
+    REQUIRE(reply.has_value());
+
+    const DecodeResult result = DecodeMessage(*reply);
+    CHECK(result.message.header.opCode == OpCode::Status);
+    CHECK(result.message.header.responseCode == ResponseCode::NotImp);
+}
+
+TEST_CASE("Responder echoes an unassigned opcode in its NOTIMP reply") {
+    const ZoneStore zones;
+    const Responder responder(zones);
+
+    // 0x18 is opcode 3, which is unassigned.
+    const auto reply = responder.Respond(Header(0x18, 0));
+    REQUIRE(reply.has_value());
+
+    CHECK((*reply)[2] == 0x98);            // response bit, opcode 3
+    CHECK(((*reply)[3] & 0x0F) == 4);      // NOTIMP
 }

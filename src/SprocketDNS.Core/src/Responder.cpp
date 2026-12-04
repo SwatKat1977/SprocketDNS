@@ -24,9 +24,26 @@
 #include <span>
 #include <vector>
 #include "Responder.h"
+#include "DnsMessage.h"
 #include "DnsMessageDecoder.h"
+#include "DnsMessageEncoder.h"
 
 namespace sprocketDNS {
+
+namespace {
+
+std::vector<std::uint8_t> MakeHeaderReply(const DnsMessageHeader& request,
+                                          ResponseCode code) {
+    DnsMessage reply;
+    reply.header.id = request.id;
+    reply.header.opCode = request.opCode;
+    reply.header.recursionDesired = request.recursionDesired;
+    reply.header.isResponse = true;
+    reply.header.responseCode = code;
+    return EncodeMessage(reply);
+}
+
+}  // namespace
 
 Responder::Responder(const ZoneStore& zones, ResponderOptions options):
     zones_(zones),
@@ -44,6 +61,19 @@ Responder::Responder(const ZoneStore& zones, ResponderOptions options):
 
     if (result.message.header.isResponse) {
         return std::nullopt;
+    }
+
+    if (result.status == DecodeStatus::FormErr) {
+        return MakeHeaderReply(result.message.header, ResponseCode::FormErr);
+    }
+
+    if (result.status == DecodeStatus::NotImp) {
+        return MakeHeaderReply(result.message.header, ResponseCode::NotImp);
+    }
+
+    if (result.status == DecodeStatus::Ok &&
+        result.message.header.opCode != OpCode::Query) {
+        return MakeHeaderReply(result.message.header, ResponseCode::NotImp);
     }
 
     // TODO: Implement the actual response logic here, including querying the

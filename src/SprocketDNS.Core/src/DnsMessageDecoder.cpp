@@ -179,14 +179,16 @@ HeaderDecodeResult DecodeHeader(ByteReader& reader) {
     const auto flags = reader.ReadUInt16();
     header.isResponse = (flags & 0x8000) != 0;
 
-    auto opCode = ToOpCode(static_cast<std::uint8_t>((flags >> 11) & 0x0F));
-
     header.isAuthoritativeAnswer = (flags & 0x0400) != 0;
     header.isTruncated = (flags & 0x0200) != 0;
     header.recursionDesired = (flags & 0x0100) != 0;
     header.isRecursionAvailable = (flags & 0x0080) != 0;
     header.authenticData = (flags & 0x0020) != 0;
     header.checkingDisabled = (flags & 0x0010) != 0;
+
+    const auto rawOpCode = static_cast<std::uint8_t>((flags >> 11) & 0x0F);
+    header.opCode = static_cast<OpCode>(rawOpCode);
+    const auto opCode = ToOpCode(rawOpCode);
 
     auto responseCode = ToResponseCode(static_cast<std::uint8_t>(
         flags & 0x000F));
@@ -200,7 +202,6 @@ HeaderDecodeResult DecodeHeader(ByteReader& reader) {
         result.status = DecodeStatus::NotImp;
         return result;
     }
-    header.opCode = *opCode;
 
     header.questionCount = reader.ReadUInt16();
     header.answerCount = reader.ReadUInt16();
