@@ -76,8 +76,8 @@ Responder::Responder(const ZoneStore& zones, ResponderOptions options):
         return MakeHeaderReply(result.message.header, ResponseCode::NotImp);
     }
 
-    // TODO: Implement the actual response logic here, including querying the
-    // ZoneStore and constructing a response message.
+    // TODO(SprocketDNS): Implement the actual response logic here, including
+    // querying the ZoneStore and constructing a response message.
     return std::nullopt;
 }
 
