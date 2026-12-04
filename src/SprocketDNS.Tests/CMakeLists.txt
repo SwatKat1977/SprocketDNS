@@ -13,6 +13,7 @@ add_executable(SprocketDNS.Tests
     DnsMessageDecoderTests.cpp
     DnsMessageEncoderTests.cpp
     QueryLogTests.cpp
+    ResponderTests.cpp
     ServiceConfigTests.cpp
     UdpServerTests.cpp
     UdpSocketTests.cpp

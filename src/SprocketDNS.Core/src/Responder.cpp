@@ -19,8 +19,39 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
 #include "Responder.h"
+#include "DnsMessageDecoder.h"
 
 namespace sprocketDNS {
+
+Responder::Responder(const ZoneStore& zones, ResponderOptions options):
+    zones_(zones),
+    options_(options) {
+}
+
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> Responder::Respond(
+    std::span<const std::uint8_t> request) const {
+
+    DecodeResult result = DecodeMessage(request);
+
+    if (result.status == DecodeStatus::Drop) {
+        return std::nullopt;
+    }
+
+    if (result.message.header.isResponse) {
+        return std::nullopt;
+    }
+
+    // TODO: Implement the actual response logic here, including querying the
+    // ZoneStore and constructing a response message.
+    return std::nullopt;
+}
+
+//    const ZoneStore& zones_;
+//    ResponderOptions options_;
 
 }   // namespace sprocketDNS
