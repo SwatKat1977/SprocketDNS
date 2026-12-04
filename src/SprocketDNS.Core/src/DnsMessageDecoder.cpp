@@ -120,19 +120,6 @@ DnsQuestion ReadQuestion(ByteReader& reader) {
     return question;
 }
 
-// Joins labels into a dotted name: {"www", "example", "com"} ->
-// "www.example.com".
-std::string NameAsLabelsToDottedName(const Labels& labels) {
-    std::string name;
-    for (const auto& label : labels) {
-        if (!name.empty()) {
-            name += '.';
-        }
-        name += label;
-    }
-    return name;
-}
-
 ARData ReadARData(ByteReader& reader, std::uint16_t rdLength) {
     if (rdLength != 4) {
         throw DnsDecodeError("A record RDATA must be 4 bytes");
@@ -161,6 +148,19 @@ UnknownRData ReadUnknownRData(ByteReader& reader, std::uint16_t rdLength) {
 }
 
 }  // namespace
+
+// Joins labels into a dotted name: {"www", "example", "com"} ->
+// "www.example.com".
+std::string NameAsLabelsToDottedName(const Labels& labels) {
+    std::string name;
+    for (const auto& label : labels) {
+        if (!name.empty()) {
+            name += '.';
+        }
+        name += label;
+    }
+    return name;
+}
 
 HeaderDecodeResult DecodeHeader(ByteReader& reader) {
     // Result status starts as Drop
