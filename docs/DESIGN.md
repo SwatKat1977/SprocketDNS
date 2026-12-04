@@ -25,21 +25,34 @@ files it tests directly (everything except `main` and `Shutdown.cpp`).
 
 ## Responder
 
-Not implemented yet; `Responder.h` defines the interface. Until it is, the
-service decodes each request, logs it at debug level (`DescribeRequest`) and
-sends nothing back.
+Partly implemented, and used by the service: each request is logged at debug
+level (`DescribeRequest`), passed to the Responder, and any reply is sent back.
+Requests that are dropped or rejected are handled, as are names and types that
+exist in a hosted zone. When there is nothing to answer with, `Respond` still
+returns `nullopt`, so the client times out.
 
 `Responder::Respond(request) -> std::optional<std::vector<uint8_t>>`
 
 - `nullopt` means "send nothing".
 - It is `const` and keeps no state between calls.
-- Reply policy is the table in `Responder.h`. In short: too short or already a
-  response is dropped; malformed is FORMERR; unknown opcode is NOTIMP; a name
-  outside every hosted zone is REFUSED; a name inside a zone is answered
-  authoritatively (NOERROR or NXDOMAIN, with the SOA in authority when there
-  is no answer).
-- Replies echo the ID and RD flag, and echo the question exactly (label case
-  preserved).
+- Reply policy is the table in `Responder.h`. Done so far:
+  - too short, or already a response: dropped;
+  - malformed: FORMERR, header only;
+  - an opcode other than QUERY: NOTIMP, header only;
+  - not exactly one question: FORMERR, header only (RFC 9619);
+  - a class other than IN, or a name outside every hosted zone: REFUSED,
+    question echoed;
+  - a name in a zone with records of the type asked for: NOERROR, AA set, all
+    those records as answers.
+- Still to do: no data (NOERROR) and NXDOMAIN, both with the zone's SOA in
+  authority. How CNAME is handled is not decided yet; for now only a query for
+  the CNAME type itself is answered.
+- `maxResponseSize` is not enforced yet: a large reply is sent whole, without
+  truncation.
+- Replies echo the ID and RD flag. A reply that carries the question echoes it
+  exactly (label case preserved).
+- A label containing a `.` is REFUSED: once joined into a dotted name it would
+  look like two labels, and could wrongly match a zone.
 - Zone lookup: `ZoneStore::FindZone` returns the zone with the longest origin
   that is a whole-label suffix of the name. `badexample.com` is not inside
   `example.com`. A miss means we are not authoritative, so REFUSED.
@@ -151,6 +164,9 @@ Each source only overwrites the fields it actually sets.
    SOA, TXT and unknown data) and all message sections. (first pass done;
    names are not compressed, and the decoder still returns NS, CNAME, PTR, SOA
    and TXT as `UnknownRData`)
-4. `Responder` implementation and tests (the reply policy table).
+4. `Responder` implementation and tests (the reply policy table). (in
+   progress: drops, FORMERR, NOTIMP, REFUSED, positive answers and the
+   service connection done; no data, NXDOMAIN, CNAME and truncation still to
+   do)
 5. TCP fallback; EDNS payload size.
 6. Future Features: multiple worker threads; zone reload; config file.
