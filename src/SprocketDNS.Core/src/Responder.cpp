@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 #include "Responder.h"
 #include "DnsMessage.h"
@@ -32,14 +33,27 @@ namespace sprocketDNS {
 
 namespace {
 
-std::vector<std::uint8_t> MakeHeaderReply(const DnsMessageHeader& request,
-                                          ResponseCode code) {
+// The parts every reply has: the header fields taken from the request.
+DnsMessage StartReply(const DnsMessageHeader& request, ResponseCode code) {
     DnsMessage reply;
     reply.header.id = request.id;
     reply.header.opCode = request.opCode;
     reply.header.recursionDesired = request.recursionDesired;
     reply.header.isResponse = true;
     reply.header.responseCode = code;
+    return reply;
+}
+
+std::vector<std::uint8_t> MakeHeaderReply(const DnsMessageHeader& request,
+                                          ResponseCode code) {
+    return EncodeMessage(StartReply(request, code));
+}
+
+// A reply that also echoes the question.
+std::vector<std::uint8_t> MakeQuestionReply(const DnsMessage& request,
+                                            ResponseCode code) {
+    DnsMessage reply = StartReply(request.header, code);
+    reply.questions = request.questions;
     return EncodeMessage(reply);
 }
 
@@ -74,6 +88,39 @@ Responder::Responder(const ZoneStore& zones, ResponderOptions options):
     if (result.status == DecodeStatus::Ok &&
         result.message.header.opCode != OpCode::Query) {
         return MakeHeaderReply(result.message.header, ResponseCode::NotImp);
+    }
+
+    // +-----------+-----------+-------------------------------------------+
+    // | Question  |           |                                           |
+    // | count     | Reply     | Why                                       |
+    // +-----------+-----------+-------------------------------------------+
+    // | 0         | FORMERR   | There's nothing to answer.                |
+    // | 1         | carry on  | The normal case                           |
+    // | 2 or more | FORMERR   | One reply code can't describe several     |
+    // |                       | answers, and RFC 9619 requires FORMERR    |
+    // |                       | for this in a standard query.             |
+    // +-----------+-----------+-------------------------------------------+
+    if (result.message.header.questionCount != 1) {
+        return MakeHeaderReply(result.message.header, ResponseCode::FormErr);
+    }
+
+    const DnsQuestion& question = result.message.questions.front();
+
+    // Only IN class is supported for now. If the client asks for a different
+    // class, refuse the request. This is a policy decision, not a protocol.
+    if (question.qClass != qclass::IN) {
+        return MakeQuestionReply(result.message, ResponseCode::Refused);
+    }
+
+    for (const auto& label : question.qName) {
+        if (label.find(".") != std::string::npos) {
+            return MakeQuestionReply(result.message, ResponseCode::Refused);
+        }
+    }
+
+    // We are not authoritative for a name outside every hosted zone.
+    if (zones_.FindZone(NameAsLabelsToDottedName(question.qName)) == nullptr) {
+        return MakeQuestionReply(result.message, ResponseCode::Refused);
     }
 
     // TODO(SprocketDNS): Implement the actual response logic here, including

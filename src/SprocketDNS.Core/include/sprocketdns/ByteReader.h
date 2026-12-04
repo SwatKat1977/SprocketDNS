@@ -28,25 +28,72 @@
 
 namespace sprocketDNS {
 
+/**
+ * @brief Thrown when a read would go past the end of the buffer.
+ */
 class ByteReaderError : public std::runtime_error {
  public:
     using std::runtime_error::runtime_error;
 };
 
+/**
+ * @brief Reads big-endian (network order) values from a byte buffer.
+ *
+ * Reads move a cursor forward through the buffer. A read that would run
+ * past the end throws ByteReaderError and leaves the cursor where it was.
+ *
+ * The reader does not copy or own the buffer, so the buffer must outlive
+ * the reader and any spans returned by ReadBytes().
+ */
 class ByteReader {
  public:
+    /**
+     * @brief Creates a reader positioned at the start of @p buffer.
+     *
+     * @param buffer The bytes to read. Not copied; must outlive the reader.
+     */
     explicit ByteReader(std::span<const std::uint8_t> buffer);
 
+    /**
+     * @brief Returns the cursor's offset from the start of the buffer.
+     */
     std::size_t GetPosition() const { return position_; }
 
+    /**
+     * @brief Reads one byte and advances by 1.
+     *
+     * @throws ByteReaderError if no bytes remain.
+     */
     std::uint8_t ReadUInt8();
 
+    /**
+     * @brief Reads a big-endian 16-bit value and advances by 2.
+     *
+     * @throws ByteReaderError if fewer than 2 bytes remain.
+     */
     std::uint16_t ReadUInt16();
 
+    /**
+     * @brief Reads a big-endian 32-bit value and advances by 4.
+     *
+     * @throws ByteReaderError if fewer than 4 bytes remain.
+     */
     std::uint32_t ReadUInt32();
 
+    /**
+     * @brief Returns the next @p count bytes and advances past them.
+     *
+     * @param count Number of bytes to read. Zero is allowed and returns an
+     *              empty span.
+     * @return A view into the original buffer, not a copy. It stays valid
+     *         only as long as the buffer does.
+     * @throws ByteReaderError if fewer than @p count bytes remain.
+     */
     std::span<const std::uint8_t> ReadBytes(std::size_t count);
 
+    /**
+     * @brief Returns the number of bytes left to read.
+     */
     std::size_t Remaining() const {
         return buffer_.size() - position_;
     }
