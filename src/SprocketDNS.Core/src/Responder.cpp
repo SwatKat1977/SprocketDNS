@@ -118,17 +118,32 @@ Responder::Responder(const ZoneStore& zones, ResponderOptions options):
         }
     }
 
+    const std::string name = NameAsLabelsToDottedName(question.qName);
+
     // We are not authoritative for a name outside every hosted zone.
-    if (zones_.FindZone(NameAsLabelsToDottedName(question.qName)) == nullptr) {
+    const Zone* zone = zones_.FindZone(name);
+    if (zone == nullptr) {
         return MakeQuestionReply(result.message, ResponseCode::Refused);
     }
 
-    // TODO(SprocketDNS): Implement the actual response logic here, including
-    // querying the ZoneStore and constructing a response message.
-    return std::nullopt;
-}
+    const auto& records = zone->Get(name);
 
-//    const ZoneStore& zones_;
-//    ResponderOptions options_;
+    std::vector<DnsRecord> matches;
+    for (const auto& record : records) {
+        if (static_cast<std::uint16_t>(record.type) == question.qType) {
+            matches.push_back(record);
+        }
+    }
+
+    if (matches.empty()) {
+        return std::nullopt;
+    }
+
+    DnsMessage reply = StartReply(result.message.header, ResponseCode::NoError);
+    reply.header.isAuthoritativeAnswer = true;
+    reply.questions = result.message.questions;
+    reply.answers = matches;
+    return EncodeMessage(reply);
+}
 
 }   // namespace sprocketDNS

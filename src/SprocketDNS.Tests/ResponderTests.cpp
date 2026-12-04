@@ -49,6 +49,23 @@ ZoneStore StoreWith(const std::string& origin) {
     return store;
 }
 
+// An A record for www.example.com, ending in the given byte.
+DnsRecord HostA(std::uint8_t lastByte) {
+    return { "www.example.com", ZoneRecordType::A, CLASS_IN, 300,
+             ARData{ { 192, 0, 2, lastByte } } };
+}
+
+// A store whose zone holds two A records for www.example.com.
+ZoneStore StoreWithHost() {
+    Zone zone("example.com");
+    zone.Add(HostA(1));
+    zone.Add(HostA(2));
+
+    ZoneStore store;
+    store.Add(std::move(zone));
+    return store;
+}
+
 }  // namespace
 
 TEST_CASE("Responder drops an empty request") {
@@ -187,4 +204,25 @@ TEST_CASE("Responder does not answer a name in a zone yet") {
         QueryFor({ "www", "example", "com" })).has_value());
     CHECK_FALSE(responder.Respond(
         QueryFor({ "WWW", "EXAMPLE", "COM" })).has_value());
+}
+
+TEST_CASE("Responder answers with every record of the type asked for") {
+    const ZoneStore zones = StoreWithHost();
+    const Responder responder(zones);
+    const Labels name = { "WWW", "Example", "com" };
+
+    const auto reply = responder.Respond(QueryFor(name));
+    REQUIRE(reply.has_value());
+
+    const DecodeResult result = DecodeMessage(*reply);
+    REQUIRE(result.status == DecodeStatus::Ok);
+    CHECK(result.message.header.id == 0x1234);
+    CHECK(result.message.header.isResponse);
+    CHECK(result.message.header.isAuthoritativeAnswer);
+    CHECK(result.message.header.responseCode == ResponseCode::NoError);
+    REQUIRE(result.message.questions.size() == 1);
+    CHECK(result.message.questions[0].qName == name);   // case preserved
+    REQUIRE(result.message.answers.size() == 2);
+    CHECK(result.message.answers[0] == HostA(1));
+    CHECK(result.message.answers[1] == HostA(2));
 }

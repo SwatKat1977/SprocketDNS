@@ -28,6 +28,7 @@
 #include <spdlog/spdlog.h>      // NOLINT
 #include "Logging.h"
 #include "QueryLog.h"
+#include "Responder.h"
 #include "ServiceConfig.h"
 #include "Shutdown.h"
 #include "SprocketDNSVersion.h"
@@ -66,16 +67,16 @@ int RunServer(const sprocketDNS::ServiceConfig& config) {
 
     sprocketDNS::InstallShutdownHandlers();
 
-    // TODO(next): answer the request with the Responder. For now each request
-    // is only logged and nothing is sent back, so clients will time out.
+    const sprocketDNS::Responder responder(*zones);
+
     const sprocketDNS::RequestHandler handler =
-        [](std::span<const std::uint8_t> request,
-           const sprocketDNS::UdpPeer& peer)
+        [&responder](std::span<const std::uint8_t> request,
+            const sprocketDNS::UdpPeer& peer)
         -> std::optional<std::vector<std::uint8_t>> {
         spdlog::debug("{} {}", peer.ToString(),
-                     sprocketDNS::DescribeRequest(request));
-        return std::nullopt;
-    };
+            sprocketDNS::DescribeRequest(request));
+        return responder.Respond(request);
+        };
 
     try {
         sprocketDNS::UdpSocket socket(config.listenAddress, config.port);

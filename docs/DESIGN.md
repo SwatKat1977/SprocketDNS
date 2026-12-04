@@ -23,23 +23,163 @@ unit-tested with plain byte arrays. The Service project is deliberately thin.
 The Service is an executable, so the test project compiles the Service source
 files it tests directly (everything except `main` and `Shutdown.cpp`).
 
+## How it works
+
+Paths below are from the repository root. `Core` means `src/SprocketDNS.Core`
+(headers in `include/sprocketdns`, code in `src`) and `Service` means
+`src/SprocketDNS.Service`.
+
+### In one paragraph
+
+At startup the server reads zone files into memory. It then waits for UDP
+packets. Each packet is decoded into a `DnsMessage`, the Responder decides what
+to say about it, and the reply is encoded back into bytes and sent to whoever
+asked. It is *authoritative*: it only answers for the zones it was given, and
+never asks another server.
+
+### Startup
+
+```
+command line -> ParseCommandLine -> ServiceConfig
+                                         |
+zone files -> FindZoneFiles -> LoadZones -> ParseZoneFile (one Zone per file)
+                                         |
+                                     ZoneStore -> Responder -> RunUdpServer
+```
+
+| Step | File | Why it is done this way |
+|---|---|---|
+| Read the options | `Service/ServiceConfig.cpp` | All settings end up in one struct, so a config file can be added later without touching the rest. |
+| Set up logging, run, shut down | `Service/SprocketDNS.Service.cpp` | `main` only connects the pieces. It has no DNS rules, because it cannot be unit tested. |
+| Find and load the zones | `Core/src/ZoneLoader.cpp` | All or nothing: starting with a zone silently missing would give wrong answers. |
+| Parse one zone file | `Core/src/ZoneParser.cpp` | Problems are reported, with the line number where possible, and the zone is rejected. |
+| Hold the zones | `Core/src/Zone.cpp`, `Core/src/ZoneStore.cpp` | Read once and never changed while running, so no locking is needed. |
+
+### One query, step by step
+
+```
+client (nslookup, dig)
+   |  UDP packet
+   v
+RunUdpServer             Service/UdpServer.cpp
+   |  bytes
+   v
+Responder::Respond       Core/src/Responder.cpp
+   |  1. DecodeMessage          bytes -> DnsMessage
+   |  2. is it worth a reply?   drop
+   |  3. is it a valid query?   FORMERR / NOTIMP
+   |  4. is it for us?          REFUSED
+   |  5. look up the records
+   |  6. EncodeMessage          DnsMessage -> bytes
+   v
+RunUdpServer sends the reply back to the sender
+```
+
+1. **Receive** (`Service/UdpServer.cpp`, `Service/UdpSocket.cpp`). The loop
+   waits at most 500 ms, so it can notice a shutdown request. The packet is
+   logged (`Service/QueryLog.cpp`) and handed to the Responder. An exception is
+   logged and the loop carries on: one bad request must not stop the server.
+2. **Decode** (`Core/src/DnsMessageDecoder.cpp`, using
+   `Core/src/ByteReader.cpp`). Packets come from strangers, so every read is
+   bounds checked. `DecodeMessage` does not throw for bad data; it returns a
+   status (`Ok`, `Drop`, `FormErr` or `NotImp`).
+3. **Drop** anything shorter than a header (there is no reliable ID to reply
+   to) and anything that is itself a response (two servers could otherwise
+   answer each other for ever).
+4. **Reject** what cannot be handled. Unreadable: FORMERR. Not a standard
+   query: NOTIMP. Not exactly one question: FORMERR, as one response code cannot
+   describe several answers. These tell the client what went wrong instead of
+   leaving it to time out.
+5. **Check it is ours.** A class other than IN, or a name in no hosted zone:
+   REFUSED. We must not say "no such name" about names we know nothing about.
+   The labels are joined into a dotted name (`NameAsLabelsToDottedName`), after
+   refusing any label that itself contains a dot.
+6. **Find the zone** (`ZoneStore::FindZone`). The longest matching origin wins,
+   so a more specific zone takes priority over its parent.
+7. **Find the records** (`Zone::Get`), keeping those of the type asked for.
+8. **Reply.** The ID is copied so the client can match the reply to its query,
+   and the question is echoed as it arrived. AA says the answer comes from the
+   server that holds the zone.
+9. **Encode** (`Core/src/DnsMessageEncoder.cpp`, using
+   `Core/src/ByteWriter.cpp`). The section counts are taken from the lists, so
+   they cannot disagree with the contents.
+
+### Example: `ns1.test`, type A
+
+| Stage | Value |
+|---|---|
+| Question on the wire | `03 'ns1' 04 'test' 00`, type 1 (A), class 1 (IN) |
+| Decoded labels | `{"ns1", "test"}` |
+| Dotted name | `ns1.test` |
+| Zone found | `test`, from `examples/test.zone` |
+| Matching records | one A record, `192.168.1.1` |
+| Reply | NOERROR, AA, 1 question, 1 answer |
+
+### Where to look
+
+| To change or understand | Look in | Tests (`src/SprocketDNS.Tests`) |
+|---|---|---|
+| What the server replies | `Core/src/Responder.cpp`, table in `Responder.h` | `ResponderTests.cpp` |
+| Reading packets | `Core/src/DnsMessageDecoder.cpp` | `DnsMessageDecoderTests.cpp` |
+| Writing packets | `Core/src/DnsMessageEncoder.cpp` | `DnsMessageEncoderTests.cpp` |
+| The message structures | `Core/include/sprocketdns/DnsMessage.h`, `DnsMessageHeader.h` | |
+| Zone file format | `Core/src/ZoneParser.cpp` | `ZoneFileParserTests.cpp` |
+| Zones and lookups | `Core/src/Zone.cpp`, `Core/src/ZoneStore.cpp` | `ZoneTests.cpp`, `ZoneStoreTests.cpp` |
+| Command line options | `Service/ServiceConfig.cpp` | `ServiceConfigTests.cpp` |
+| Network | `Service/UdpSocket.cpp`, `Service/UdpServer.cpp` | `UdpSocketTests.cpp`, `UdpServerTests.cpp` |
+
+### Trying it by hand
+
+After building the solution in Visual Studio (Debug, x64), from the repository
+root:
+
+```
+src\x64\Debug\SprocketDNS.Service.exe --zone-dir examples --port 53 --log-level debug
+```
+
+and in a second terminal:
+
+```
+nslookup -type=A ns1.test. 127.0.0.1
+```
+
+Port 53 is used here because Windows `nslookup` was found to ignore `-port=`
+given on its command line. With `dig`, the default port can be kept:
+`dig @127.0.0.1 -p 15353 ns1.test A`.
+
+`examples/loopback.zone` is the reverse zone for 127.0.0.1. Without it
+`nslookup` reports the server as "UnKnown".
+
 ## Responder
 
-Not implemented yet; `Responder.h` defines the interface. Until it is, the
-service decodes each request, logs it at debug level (`DescribeRequest`) and
-sends nothing back.
+Partly implemented, and used by the service: each request is logged at debug
+level (`DescribeRequest`), passed to the Responder, and any reply is sent back.
+Requests that are dropped or rejected are handled, as are names and types that
+exist in a hosted zone. When there is nothing to answer with, `Respond` still
+returns `nullopt`, so the client times out.
 
 `Responder::Respond(request) -> std::optional<std::vector<uint8_t>>`
 
 - `nullopt` means "send nothing".
 - It is `const` and keeps no state between calls.
-- Reply policy is the table in `Responder.h`. In short: too short or already a
-  response is dropped; malformed is FORMERR; unknown opcode is NOTIMP; a name
-  outside every hosted zone is REFUSED; a name inside a zone is answered
-  authoritatively (NOERROR or NXDOMAIN, with the SOA in authority when there
-  is no answer).
-- Replies echo the ID and RD flag, and echo the question exactly (label case
-  preserved).
+- Reply policy is the table in `Responder.h`. Done so far:
+  - too short, or already a response: dropped;
+  - malformed: FORMERR, header only;
+  - an opcode other than QUERY: NOTIMP, header only;
+  - not exactly one question: FORMERR, header only (RFC 9619);
+  - a class other than IN, or a name outside every hosted zone: REFUSED,
+    question echoed;
+  - a name in a zone with records of the type asked for: NOERROR, AA set, all
+    those records as answers.
+- Still to do: no data (NOERROR) and NXDOMAIN, both with the zone's SOA in
+  authority. How CNAME is handled is not decided yet; for now only a query for
+  the CNAME type itself is answered.
+- `maxResponseSize` is not enforced yet: a large reply is sent whole, without
+  truncation.
+- Replies echo the ID and RD flag. A reply that carries the question echoes it
+  exactly (label case preserved).
+- A label containing a `.` is REFUSED: once joined into a dotted name it would
+  look like two labels, and could wrongly match a zone.
 - Zone lookup: `ZoneStore::FindZone` returns the zone with the longest origin
   that is a whole-label suffix of the name. `badexample.com` is not inside
   `example.com`. A miss means we are not authoritative, so REFUSED.
@@ -151,6 +291,9 @@ Each source only overwrites the fields it actually sets.
    SOA, TXT and unknown data) and all message sections. (first pass done;
    names are not compressed, and the decoder still returns NS, CNAME, PTR, SOA
    and TXT as `UnknownRData`)
-4. `Responder` implementation and tests (the reply policy table).
+4. `Responder` implementation and tests (the reply policy table). (in
+   progress: drops, FORMERR, NOTIMP, REFUSED, positive answers and the
+   service connection done; no data, NXDOMAIN, CNAME and truncation still to
+   do)
 5. TCP fallback; EDNS payload size.
 6. Future Features: multiple worker threads; zone reload; config file.
