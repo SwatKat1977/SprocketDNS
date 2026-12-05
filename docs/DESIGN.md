@@ -69,7 +69,7 @@ Responder::Respond       Core/src/Responder.cpp
    |  2. is it worth a reply?   drop
    |  3. is it a valid query?   FORMERR / NOTIMP
    |  4. is it for us?          REFUSED
-   |  5. look up the records
+   |  5. look up the records     none: "no data" or NXDOMAIN
    |  6. EncodeMessage          DnsMessage -> bytes
    v
 RunUdpServer sends the reply back to the sender
@@ -99,7 +99,13 @@ RunUdpServer sends the reply back to the sender
 7. **Find the records** (`Zone::Get`), keeping those of the type asked for.
 8. **Reply.** The ID is copied so the client can match the reply to its query,
    and the question is echoed as it arrived. AA says the answer comes from the
-   server that holds the zone.
+   server that holds the zone. If no records matched, the reply says why:
+   NOERROR with no answers ("no data") when the name exists
+   (`Zone::NameExists`), or NXDOMAIN when it does not. The difference matters:
+   NXDOMAIN tells the client there is nothing of any type at that name. Both
+   carry the zone's SOA in the authority section, with its TTL lowered to the
+   SOA's minimum field if that is smaller, which is how long the client may
+   cache the "no" (RFC 2308).
 9. **Encode** (`Core/src/DnsMessageEncoder.cpp`, using
    `Core/src/ByteWriter.cpp`). The section counts are taken from the lists, so
    they cannot disagree with the contents.
@@ -144,19 +150,25 @@ nslookup -type=A ns1.test. 127.0.0.1
 ```
 
 Port 53 is used here because Windows `nslookup` was found to ignore `-port=`
-given on its command line. With `dig`, the default port can be kept:
-`dig @127.0.0.1 -p 15353 ns1.test A`.
+given on its command line. If the server is left on its default port,
+`nslookup` reports "No response from server". With `dig`, the default port can
+be kept: `dig @127.0.0.1 -p 15353 ns1.test A`.
+
+Two queries that should be answered with a "no":
+
+```
+nslookup -type=AAAA ns1.test. 127.0.0.1      name exists, no such record
+nslookup -type=A nothing.test. 127.0.0.1     "Non-existent domain"
+```
 
 `examples/loopback.zone` is the reverse zone for 127.0.0.1. Without it
 `nslookup` reports the server as "UnKnown".
 
 ## Responder
 
-Partly implemented, and used by the service: each request is logged at debug
-level (`DescribeRequest`), passed to the Responder, and any reply is sent back.
-Requests that are dropped or rejected are handled, as are names and types that
-exist in a hosted zone. When there is nothing to answer with, `Respond` still
-returns `nullopt`, so the client times out.
+Implemented apart from CNAME handling and truncation, and used by the service:
+each request is logged at debug level (`DescribeRequest`), passed to the
+Responder, and any reply is sent back. Only dropped requests go unanswered.
 
 `Responder::Respond(request) -> std::optional<std::vector<uint8_t>>`
 
@@ -170,10 +182,16 @@ returns `nullopt`, so the client times out.
   - a class other than IN, or a name outside every hosted zone: REFUSED,
     question echoed;
   - a name in a zone with records of the type asked for: NOERROR, AA set, all
-    those records as answers.
-- Still to do: no data (NOERROR) and NXDOMAIN, both with the zone's SOA in
-  authority. How CNAME is handled is not decided yet; for now only a query for
-  the CNAME type itself is answered.
+    those records as answers;
+  - a name in a zone, but not that type: NOERROR, AA set, no answers, the SOA
+    in authority. This includes a name that only has names beneath it;
+  - a name that does not exist in the zone: NXDOMAIN, AA set, the SOA in
+    authority;
+  - in both of those, the SOA's TTL is the smaller of its own TTL and its
+    minimum field (RFC 2308).
+- Still to do: CNAME. How it is handled is not decided yet; for now only a
+  query for the CNAME type itself is answered, and any other type at an alias
+  wrongly gets "no data".
 - `maxResponseSize` is not enforced yet: a large reply is sent whole, without
   truncation.
 - Replies echo the ID and RD flag. A reply that carries the question echoes it
@@ -292,8 +310,8 @@ Each source only overwrites the fields it actually sets.
    names are not compressed, and the decoder still returns NS, CNAME, PTR, SOA
    and TXT as `UnknownRData`)
 4. `Responder` implementation and tests (the reply policy table). (in
-   progress: drops, FORMERR, NOTIMP, REFUSED, positive answers and the
-   service connection done; no data, NXDOMAIN, CNAME and truncation still to
+   progress: drops, FORMERR, NOTIMP, REFUSED, positive answers, no data,
+   NXDOMAIN and the service connection done; CNAME and truncation still to
    do)
 5. TCP fallback; EDNS payload size.
 6. Future Features: multiple worker threads; zone reload; config file.
