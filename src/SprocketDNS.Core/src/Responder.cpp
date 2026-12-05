@@ -19,10 +19,12 @@
  */
 
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
+#include <variant>
 #include <vector>
 #include "Responder.h"
 #include "DnsMessage.h"
@@ -136,10 +138,29 @@ Responder::Responder(const ZoneStore& zones, ResponderOptions options):
     }
 
     if (matches.empty()) {
-        return std::nullopt;
+        auto responseCode = zone->NameExists(name) ? ResponseCode::NoError
+                                                   : ResponseCode::NxDomain;
+        DnsMessage reply = StartReply(result.message.header, responseCode);
+        reply.header.isAuthoritativeAnswer = true;
+        reply.questions = result.message.questions;
+
+        const auto& soa = zone->GetSoa();
+        if (soa) {
+            DnsRecord soaCopy = *soa;
+
+            // RFC 2308: a "no" is cached for the smaller of the SOA's TTL
+            // and its minimum field.
+            soaCopy.ttl = std::min(soaCopy.ttl,
+                std::get<SoaRData>(soaCopy.data).minimum);
+
+            reply.authority.push_back(soaCopy);
+        }
+
+        return EncodeMessage(reply);
     }
 
-    DnsMessage reply = StartReply(result.message.header, ResponseCode::NoError);
+    DnsMessage reply = StartReply(result.message.header,
+                                  ResponseCode::NoError);
     reply.header.isAuthoritativeAnswer = true;
     reply.questions = result.message.questions;
     reply.answers = matches;
