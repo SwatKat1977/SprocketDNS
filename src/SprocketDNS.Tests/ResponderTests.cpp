@@ -66,6 +66,44 @@ ZoneStore StoreWithHost() {
     return store;
 }
 
+// The SOA record at the top of example.com.
+DnsRecord ApexSoa(std::uint32_t ttl, std::uint32_t minimum) {
+    return { "example.com", ZoneRecordType::SOA, CLASS_IN, ttl,
+             SoaRData{ "ns1.example.com", "admin.example.com",
+                       1, 3600, 600, 86400, minimum } };
+}
+
+// A store whose zone has an SOA and one A record for www.example.com.
+ZoneStore StoreWithSoa(std::uint32_t ttl = 3600,
+    std::uint32_t minimum = 300) {
+    Zone zone("example.com");
+    zone.Add(ApexSoa(ttl, minimum));
+    zone.Add(HostA(1));
+
+    ZoneStore store;
+    store.Add(std::move(zone));
+    return store;
+}
+
+// Checks a "no" reply: authoritative, no answers, and the SOA in authority.
+void CheckNegativeReply(const ZoneStore& zones, const Labels& name,
+    ResponseCode code, std::uint32_t soaTtl) {
+    const Responder responder(zones);
+
+    const auto reply = responder.Respond(QueryFor(name));
+    REQUIRE(reply.has_value());
+
+    const DecodeResult result = DecodeMessage(*reply);
+    REQUIRE(result.status == DecodeStatus::Ok);
+    CHECK(result.message.header.responseCode == code);
+    CHECK(result.message.header.isAuthoritativeAnswer);
+    CHECK(result.message.questions.size() == 1);
+    CHECK(result.message.answers.empty());
+    REQUIRE(result.message.authority.size() == 1);
+    CHECK(result.message.authority[0].name == "example.com");
+    CHECK(result.message.authority[0].type == ZoneRecordType::SOA);
+    CHECK(result.message.authority[0].ttl == soaTtl);
+}
 }  // namespace
 
 TEST_CASE("Responder drops an empty request") {
@@ -195,17 +233,6 @@ TEST_CASE("Responder refuses a label containing a dot") {
         ResponseCode::Refused);
 }
 
-TEST_CASE("Responder does not answer a name in a zone yet") {
-    const ZoneStore zones = StoreWith("example.com");
-    const Responder responder(zones);
-
-    // TODO: expect a real reply once zones are answered from.
-    CHECK_FALSE(responder.Respond(
-        QueryFor({ "www", "example", "com" })).has_value());
-    CHECK_FALSE(responder.Respond(
-        QueryFor({ "WWW", "EXAMPLE", "COM" })).has_value());
-}
-
 TEST_CASE("Responder answers with every record of the type asked for") {
     const ZoneStore zones = StoreWithHost();
     const Responder responder(zones);
@@ -225,4 +252,20 @@ TEST_CASE("Responder answers with every record of the type asked for") {
     REQUIRE(result.message.answers.size() == 2);
     CHECK(result.message.answers[0] == HostA(1));
     CHECK(result.message.answers[1] == HostA(2));
+}
+
+TEST_CASE("Responder says no data for a name without the type asked for") {
+    // The apex exists, but only has an SOA, and the query is for A.
+    CheckNegativeReply(StoreWithSoa(), { "example", "com" },
+        ResponseCode::NoError, 300);
+}
+
+TEST_CASE("Responder says NXDOMAIN for a name that does not exist") {
+    CheckNegativeReply(StoreWithSoa(), { "nothing", "example", "com" },
+        ResponseCode::NxDomain, 300);
+}
+
+TEST_CASE("Responder keeps the SOA TTL when it is below the minimum") {
+    CheckNegativeReply(StoreWithSoa(60, 300), { "nothing", "example", "com" },
+        ResponseCode::NxDomain, 60);
 }
